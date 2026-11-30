@@ -52,3 +52,16 @@ final class WindowListDebugUITests: XCTestCase {
         XCTAssertFalse(app.staticTexts["window.101.title"].exists)
     }
 }
+
+extension WindowListDebugUITests {
+    @MainActor
+    func testShowsAThumbnailForEachCapturedWindow() {
+        openWindowList()
+
+        for id in [101, 102, 104] {
+            XCTAssertTrue(app.descendants(matching: .any)["window.\(id).thumbnail"].waitForExistence(timeout: 3), "no thumbnail for \(id)")
+        }
+        XCTAssertTrue(app.descendants(matching: .any)["window.103.noThumbnail"].exists)
+        XCTAssertEqual(text("windowList.thumbnailSummary")?.hasPrefix("Thumbnails: 3 of 4 · last refresh"), true)
+    }
+}

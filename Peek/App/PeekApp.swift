@@ -5,6 +5,7 @@ struct PeekApp: App {
     @State private var permissions = PermissionsModel(service: PermissionServiceFactory.make())
     #if DEBUG
     private let windowSource = WindowSourceFactory.make()
+    @State private var thumbnails = ThumbnailStore(capturer: ThumbnailCapturerFactory.make())
     #endif
 
     var body: some Scene {
@@ -20,7 +21,7 @@ struct PeekApp: App {
 
         #if DEBUG
         Window("Window List (Debug)", id: WindowListDebugView.windowID) {
-            WindowListDebugView(source: windowSource)
+            WindowListDebugView(source: windowSource, thumbnails: thumbnails)
         }
         .defaultLaunchBehavior(.suppressed)
         .restorationBehavior(.disabled)

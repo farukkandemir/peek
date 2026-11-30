@@ -25,7 +25,7 @@ Each step must run and be tested before moving on.
 
 1. [x] Empty menu bar app that asks for both permissions and shows whether each is granted.
 2. [x] Window list: debug window listing every window (app, title, which desktop).
-3. [ ] Thumbnails: saved pictures in the debug list; check speed with 20+ windows.
+3. [x] Thumbnails: saved pictures in the debug list; check speed with 20+ windows.
 4. [ ] Switcher on a safe test shortcut (Option+Tab): hold, tap, release, window comes forward.
 5. [ ] Reliable focusing: other desktops, minimized windows, multi-window apps.
 6. [ ] This Desktop / All Desktops tabs.
@@ -64,11 +64,24 @@ Run the Debug build, then menu bar icon → Window List (Debug). Press Cmd+R in 
 9. Hide an app whose window is on *another* desktop, refresh: its window is still listed.
 10. Set a window to appear on all desktops (right-click its Dock icon → Options → All Desktops), refresh: it shows "All Desktops".
 
+### Step 3 — thumbnails (in the debug window)
+
+Open menu bar icon → Window List (Debug). The line under the summary shows how many thumbnails exist and how long the last refresh took.
+
+1. Every window in the list has a picture, and each picture matches its window (including windows on other desktops).
+2. Minimized windows show a real picture of the window, not a blank or black box.
+3. A full-screen app's window gets a picture, also when you're on another desktop.
+4. Open 20+ windows (e.g. many Finder/TextEdit windows across desktops), press Cmd+R: the list appears at once, pictures fill in, and "last refresh" stays around a second or less.
+5. Change what's in a window (scroll a page), press Cmd+R: its picture updates. While capturing, the old picture stays.
+6. Close a window, press Cmd+R: its row and picture are gone.
+7. Pictures look sharp, with no cursor and no shadow.
+8. Thin or odd pictures (e.g. a 640×55 Chrome strip): tell me which app; it may be a non-window that slipped through.
+
 ## Technical notes
 
 - Private Apple APIs are needed (desktops/Spaces, turning off Apple's Cmd+Tab, cross-desktop focus). Keep them all in `Private/` so macOS updates break one place.
-- Window pictures are slow (~650 ms each on macOS 26). Always show saved pictures instantly and refresh in the background; never make the panel wait.
-- Use ScreenCaptureKit `captureScreenshot` (not `captureSampleBuffer`, which leaks WindowServer memory). Fullscreen windows on an inactive desktop need `captureSampleBuffer`.
+- Window pictures: AltTab measured ~650 ms each; on this Mac (macOS 26.6) they took 10–20 ms each (8 windows in 0.16 s). Still: always show saved pictures instantly and refresh in the background; never make the panel wait. Captures run one at a time.
+- Use ScreenCaptureKit `captureScreenshot` (macOS 26). Stream-based one-shot calls (`captureSampleBuffer`, `captureImage`) create a capture stream per call, which AltTab tied to a WindowServer memory leak. Peek falls back to `captureImage` only when `captureScreenshot` fails (full-screen window on a desktop that isn't showing).
 - Dock hover: watch the Dock's Accessibility tree; reconnect when the Dock restarts.
 - The window list is read on the main thread (fine for the debug window). Move it off the main thread before the switcher depends on it (step 4), since a slow app can delay each read.
 - Accessibility only sees windows on the current desktop, so windows on other desktops skip the window-type check. AltTab works around this with the private `_AXUIElementCreateWithRemoteToken`. Decided 2026-11-29: wait; revisit at step 6 if odd windows show up on other desktops.
