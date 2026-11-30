@@ -24,7 +24,7 @@ Answers to questions SPEC.md doesn't cover. SPEC.md stays the source for *what* 
 Each step must run and be tested before moving on.
 
 1. [x] Empty menu bar app that asks for both permissions and shows whether each is granted.
-2. [ ] Window list: debug window listing every window (app, title, which desktop).
+2. [x] Window list: debug window listing every window (app, title, which desktop).
 3. [ ] Thumbnails: saved pictures in the debug list; check speed with 20+ windows.
 4. [ ] Switcher on a safe test shortcut (Option+Tab): hold, tap, release, window comes forward.
 5. [ ] Reliable focusing: other desktops, minimized windows, multi-window apps.
@@ -49,9 +49,26 @@ Run with Xcode's Run button (Cmd+R) or open `build/DerivedData/Build/Products/De
 7. Menu bar icon → Quit Peek quits it (icon disappears).
 8. Rebuild and run again: both permissions are still granted.
 
+### Step 2 — window list (debug window)
+
+Run the Debug build, then menu bar icon → Window List (Debug). Press Cmd+R in that window to refresh.
+
+1. Every window you have open, on every desktop, appears once. Nothing you'd not call a window appears.
+2. Each window's Desktop column matches where it really is (Desktop 1, 2, …; Full Screen for a full-screen app).
+3. The summary line names the desktop you're on. Switch desktops, refresh: it updates.
+4. Minimize a window, refresh: it shows "Minimized".
+5. Hide an app (Cmd+H), refresh: its windows are still listed.
+6. Put an app in full screen, refresh: its window shows "Full Screen".
+7. Titles match the real window titles (some apps, like Messages, report no title).
+8. "Show filtered out": skim the reasons; no real window should be in that list.
+9. Hide an app whose window is on *another* desktop, refresh: its window is still listed.
+10. Set a window to appear on all desktops (right-click its Dock icon → Options → All Desktops), refresh: it shows "All Desktops".
+
 ## Technical notes
 
 - Private Apple APIs are needed (desktops/Spaces, turning off Apple's Cmd+Tab, cross-desktop focus). Keep them all in `Private/` so macOS updates break one place.
 - Window pictures are slow (~650 ms each on macOS 26). Always show saved pictures instantly and refresh in the background; never make the panel wait.
 - Use ScreenCaptureKit `captureScreenshot` (not `captureSampleBuffer`, which leaks WindowServer memory). Fullscreen windows on an inactive desktop need `captureSampleBuffer`.
 - Dock hover: watch the Dock's Accessibility tree; reconnect when the Dock restarts.
+- The window list is read on the main thread (fine for the debug window). Move it off the main thread before the switcher depends on it (step 4), since a slow app can delay each read.
+- Accessibility only sees windows on the current desktop, so windows on other desktops skip the window-type check. AltTab works around this with the private `_AXUIElementCreateWithRemoteToken`. Decided 2026-11-29: wait; revisit at step 6 if odd windows show up on other desktops.
