@@ -23,7 +23,7 @@ Answers to questions SPEC.md doesn't cover. SPEC.md stays the source for *what* 
 
 Each step must run and be tested before moving on.
 
-1. [ ] Empty menu bar app that asks for both permissions and shows whether each is granted.
+1. [x] Empty menu bar app that asks for both permissions and shows whether each is granted.
 2. [ ] Window list: debug window listing every window (app, title, which desktop).
 3. [ ] Thumbnails: saved pictures in the debug list; check speed with 20+ windows.
 4. [ ] Switcher on a safe test shortcut (Option+Tab): hold, tap, release, window comes forward.
@@ -32,7 +32,22 @@ Each step must run and be tested before moving on.
 7. [ ] Move to Cmd+Tab: turn off Apple's; restore it on quit and after a crash.
 8. [ ] Dock hover detection (log only); survives `killall Dock`.
 9. [ ] Dock preview popup with click-to-switch.
-10. [ ] Polish: compact look, speed, edge cases.
+10. [ ] Polish: compact look, speed, edge cases. Add the "Launch at login" preference.
+
+## Manual checklists
+
+### Step 1 — menu bar app and permissions
+
+Run with Xcode's Run button (Cmd+R) or open `build/DerivedData/Build/Products/Debug/Peek.app`.
+
+1. Peek has no Dock icon; a Peek icon (two overlapping rectangles) appears in the menu bar.
+2. With permissions missing, the Peek Preferences window opens by itself and shows both rows as "Not granted".
+3. Accessibility "Grant Access" shows Apple's dialog; after allowing in System Settings, the row turns "Granted" within about a second, without restarting Peek.
+4. Screen Recording "Grant Access" opens the Screen Recording page in System Settings with Peek in the list; after allowing (and reopening Peek if macOS asks), the row shows "Granted".
+5. With both granted, relaunching Peek opens no window.
+6. Menu bar icon → Preferences… opens the window in front of other apps.
+7. Menu bar icon → Quit Peek quits it (icon disappears).
+8. Rebuild and run again: both permissions are still granted.
 
 ## Technical notes
 
