@@ -9,16 +9,18 @@ Answers to questions SPEC.md doesn't cover. SPEC.md stays the source for *what* 
 - **Window order:** most recently used first, like Windows. On open, the highlight starts on the *previous* window, so a quick Cmd+Tab flips between the last two.
 - **Backwards:** Cmd+Shift+Tab moves the highlight backwards.
 - **Switching desktop tabs:** while holding Cmd, press **`** (key above Tab) to flip between This Desktop and All Desktops. Clicking a tab also works.
+- **Shortcut (2026-11-30):** the switcher stays on **Option+Tab** (Option+Shift+Tab backwards, Option+` for tabs); Apple's Cmd+Tab is left alone. SPEC.md's "replaces Cmd+Tab" is deferred: step 7 moved to Later, to revisit after using Peek day to day. Where this file says Cmd below, read Option.
 - **Desktop tabs (2026-11-29):** every open starts on This Desktop. A minimized window belongs to the desktop Peek last saw it on (Peek notes a window's desktop when it gets focus and when the switcher opens); if Peek never saw it, it shows under This Desktop. A quick tap-and-release (no panel) still flips to the previous window on *any* desktop.
 - **Which windows show:** normal windows, minimized windows, windows of hidden apps, and fullscreen apps. Apps with no open windows are skipped.
 - **Monitors:** single monitor only for now.
 - **Dock previews:** appear after the mouse rests on a Dock icon for 0.3 s. Apps with no open windows show no preview.
-- **Menu bar icon:** Quit Peek (which also turns Apple's Cmd+Tab back on) and Preferences.
+- **Menu bar icon:** Quit Peek and Preferences. (Quit would also turn Apple's Cmd+Tab back on, once step 7 is done.)
 - **Preferences (v1):** Launch at login, and permission status (Accessibility, Screen Recording) with a button to open System Settings. Nothing else.
 
 ## Later (polish, after v1 works)
 
 - Size options (thumbnail size etc.) and other look-and-feel settings, like AltTab/DockDoor offer.
+- Move to Cmd+Tab (was build step 7): turn off Apple's; restore it on quit and after a crash. Only if Option+Tab stops feeling right.
 - Speed pass: make opening and moving even faster than it is at step 4 (measure first, e.g. time from Tab to panel on screen).
 
 ## Build plan
@@ -31,7 +33,7 @@ Each step must run and be tested before moving on.
 4. [x] Switcher on a safe test shortcut (Option+Tab): hold, tap, release, window comes forward.
 5. [x] Reliable focusing: other desktops, minimized windows, multi-window apps.
 6. [x] This Desktop / All Desktops tabs.
-7. [ ] Move to Cmd+Tab: turn off Apple's; restore it on quit and after a crash.
+7. [—] Move to Cmd+Tab: moved to Later (2026-11-30); the switcher stays on Option+Tab.
 8. [ ] Dock hover detection (log only); survives `killall Dock`.
 9. [ ] Dock preview popup with click-to-switch.
 10. [ ] Polish: compact look, speed, edge cases. Add the "Launch at login" preference.

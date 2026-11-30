@@ -28,7 +28,7 @@ struct PeekApp: App {
 
 /// Long-lived parts of Peek, created once at launch.
 final class AppServices: NSObject, NSApplicationDelegate {
-    /// Option+Tab while the switcher is being built; becomes Command in build step 7.
+    /// The switcher stays on Option+Tab (decided 2026-11-30); Cmd+Tab is a "Later" item in DECISIONS.md.
     static let switcherTrigger: SwitcherKeys.Modifiers = .option
 
     let windowSource = WindowSourceFactory.make()
