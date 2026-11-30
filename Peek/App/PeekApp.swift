@@ -2,11 +2,8 @@ import SwiftUI
 
 @main
 struct PeekApp: App {
+    @NSApplicationDelegateAdaptor private var services: AppServices
     @State private var permissions = PermissionsModel(service: PermissionServiceFactory.make())
-    #if DEBUG
-    private let windowSource = WindowSourceFactory.make()
-    @State private var thumbnails = ThumbnailStore(capturer: ThumbnailCapturerFactory.make())
-    #endif
 
     var body: some Scene {
         MenuBarExtra("Peek", systemImage: "rectangle.on.rectangle") {
@@ -21,11 +18,44 @@ struct PeekApp: App {
 
         #if DEBUG
         Window("Window List (Debug)", id: WindowListDebugView.windowID) {
-            WindowListDebugView(source: windowSource, thumbnails: thumbnails)
+            WindowListDebugView(source: services.windowSource, thumbnails: services.thumbnails)
         }
         .defaultLaunchBehavior(.suppressed)
         .restorationBehavior(.disabled)
         #endif
+    }
+}
+
+/// Long-lived parts of Peek, created once at launch.
+final class AppServices: NSObject, NSApplicationDelegate {
+    /// Option+Tab while the switcher is being built; becomes Command in build step 7.
+    static let switcherTrigger: SwitcherKeys.Modifiers = .option
+
+    let windowSource = WindowSourceFactory.make()
+    let thumbnails = ThumbnailStore(capturer: ThumbnailCapturerFactory.make())
+    private(set) lazy var switcher = SwitcherController(
+        source: windowSource, thumbnails: thumbnails, focuser: WindowFocuserFactory.make()
+    )
+    private lazy var focusTracker = FocusTracker { [weak self] id in
+        self?.switcher.noteFocused(id)
+    }
+    private lazy var keyboard = KeyboardTap(trigger: Self.switcherTrigger) { [weak self] action in
+        self?.switcher.handle(action)
+    }
+
+    func applicationDidFinishLaunching(_ notification: Notification) {
+        _ = switcher
+        startWhenTrusted()
+    }
+
+    /// The keyboard tap and focus tracking only work once Accessibility is granted, so keep trying until it is.
+    private func startWhenTrusted() {
+        Task {
+            while !keyboard.start() {
+                try? await Task.sleep(for: .seconds(2))
+            }
+            focusTracker.start()
+        }
     }
 }
 

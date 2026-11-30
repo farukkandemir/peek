@@ -18,6 +18,7 @@ Answers to questions SPEC.md doesn't cover. SPEC.md stays the source for *what* 
 ## Later (polish, after v1 works)
 
 - Size options (thumbnail size etc.) and other look-and-feel settings, like AltTab/DockDoor offer.
+- Speed pass: make opening and moving even faster than it is at step 4 (measure first, e.g. time from Tab to panel on screen).
 
 ## Build plan
 
@@ -26,7 +27,7 @@ Each step must run and be tested before moving on.
 1. [x] Empty menu bar app that asks for both permissions and shows whether each is granted.
 2. [x] Window list: debug window listing every window (app, title, which desktop).
 3. [x] Thumbnails: saved pictures in the debug list; check speed with 20+ windows.
-4. [ ] Switcher on a safe test shortcut (Option+Tab): hold, tap, release, window comes forward.
+4. [x] Switcher on a safe test shortcut (Option+Tab): hold, tap, release, window comes forward.
 5. [ ] Reliable focusing: other desktops, minimized windows, multi-window apps.
 6. [ ] This Desktop / All Desktops tabs.
 7. [ ] Move to Cmd+Tab: turn off Apple's; restore it on quit and after a crash.
@@ -77,11 +78,25 @@ Open menu bar icon → Window List (Debug). The line under the summary shows how
 7. Pictures look sharp, with no cursor and no shadow.
 8. Thin or odd pictures (e.g. a 640×55 Chrome strip): tell me which app; it may be a non-window that slipped through.
 
+### Step 4 — switcher on Option+Tab
+
+Focusing works for windows on this desktop; other desktops and minimized windows are step 5.
+
+1. Hold Option, tap Tab: after a moment a panel with window pictures, app icons and titles appears in the middle of the screen.
+2. Each Tab moves the highlight; Option+Shift+Tab moves it back. It wraps around at the ends.
+3. Release Option: the highlighted window comes to the front and gets the keyboard.
+4. A quick Option+Tab (tap and release) flips between your last two windows, with no panel flash. Do it twice: you're back where you started.
+5. Escape while holding Option closes the panel and switches nothing.
+6. While the panel is open, the app in front keeps its focus (its menu bar stays).
+7. Typing Tab, Option+letters (e.g. Option+E for accents) and Cmd+Tab all still work normally.
+8. It feels instant: no lag when opening or moving.
+9. Switch windows by clicking them, then Option+Tab: the order follows what you used most recently.
+
 ## Technical notes
 
 - Private Apple APIs are needed (desktops/Spaces, turning off Apple's Cmd+Tab, cross-desktop focus). Keep them all in `Private/` so macOS updates break one place.
 - Window pictures: AltTab measured ~650 ms each; on this Mac (macOS 26.6) they took 10–20 ms each (8 windows in 0.16 s). Still: always show saved pictures instantly and refresh in the background; never make the panel wait. Captures run one at a time.
 - Use ScreenCaptureKit `captureScreenshot` (macOS 26). Stream-based one-shot calls (`captureSampleBuffer`, `captureImage`) create a capture stream per call, which AltTab tied to a WindowServer memory leak. Peek falls back to `captureImage` only when `captureScreenshot` fails (full-screen window on a desktop that isn't showing).
 - Dock hover: watch the Dock's Accessibility tree; reconnect when the Dock restarts.
-- The window list is read on the main thread (fine for the debug window). Move it off the main thread before the switcher depends on it (step 4), since a slow app can delay each read.
+- The window list is read on the main thread each time the switcher opens: measured 5–13 ms (60 ms the first time) on this Mac, so it stays there for now. A frozen app can add up to 0.25 s per read (Accessibility timeout); revisit if opening ever feels slow.
 - Accessibility only sees windows on the current desktop, so windows on other desktops skip the window-type check. AltTab works around this with the private `_AXUIElementCreateWithRemoteToken`. Decided 2026-11-29: wait; revisit at step 6 if odd windows show up on other desktops.
