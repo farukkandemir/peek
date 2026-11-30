@@ -9,6 +9,7 @@ Answers to questions SPEC.md doesn't cover. SPEC.md stays the source for *what* 
 - **Window order:** most recently used first, like Windows. On open, the highlight starts on the *previous* window, so a quick Cmd+Tab flips between the last two.
 - **Backwards:** Cmd+Shift+Tab moves the highlight backwards.
 - **Switching desktop tabs:** while holding Cmd, press **`** (key above Tab) to flip between This Desktop and All Desktops. Clicking a tab also works.
+- **Desktop tabs (2026-11-29):** every open starts on This Desktop. A minimized window belongs to the desktop Peek last saw it on (Peek notes a window's desktop when it gets focus and when the switcher opens); if Peek never saw it, it shows under This Desktop. A quick tap-and-release (no panel) still flips to the previous window on *any* desktop.
 - **Which windows show:** normal windows, minimized windows, windows of hidden apps, and fullscreen apps. Apps with no open windows are skipped.
 - **Monitors:** single monitor only for now.
 - **Dock previews:** appear after the mouse rests on a Dock icon for 0.3 s. Apps with no open windows show no preview.
@@ -29,7 +30,7 @@ Each step must run and be tested before moving on.
 3. [x] Thumbnails: saved pictures in the debug list; check speed with 20+ windows.
 4. [x] Switcher on a safe test shortcut (Option+Tab): hold, tap, release, window comes forward.
 5. [x] Reliable focusing: other desktops, minimized windows, multi-window apps.
-6. [ ] This Desktop / All Desktops tabs.
+6. [x] This Desktop / All Desktops tabs.
 7. [ ] Move to Cmd+Tab: turn off Apple's; restore it on quit and after a crash.
 8. [ ] Dock hover detection (log only); survives `killall Dock`.
 9. [ ] Dock preview popup with click-to-switch.
@@ -105,6 +106,23 @@ Use Option+Tab, pick the window, release Option.
 7. After switching, the keyboard goes to the picked window (type and check).
 8. Windows on this desktop still switch as before (no regression).
 
+### Step 6 — This Desktop / All Desktops tabs
+
+Hold Option the whole time.
+
+1. Option+Tab: the panel has **This Desktop | All Desktops** at the top; This Desktop is selected.
+2. This Desktop shows only the windows on the desktop you're on.
+3. Press the key above Tab (`): it flips to All Desktops (every window); press again to flip back.
+4. Clicking a tab also flips, and the panel stays open.
+5. In All Desktops, pick a window on another desktop and release: it switches there.
+6. Go to another desktop, Option+Tab: This Desktop now shows that desktop's windows.
+7. Click a window on desktop 2, minimize it, go to desktop 1, Option+Tab: it is not under This Desktop, but is under All Desktops. On desktop 2 it is under This Desktop.
+8. On an empty desktop: "No windows on this desktop"; ` still shows All Desktops.
+9. In a full-screen app, This Desktop shows just that app's window.
+10. A hidden app (Cmd+H) on this desktop: its window is under This Desktop.
+11. Quick Option+Tab still flips between your last two windows, also across desktops.
+12. After flipping tabs, the panel resizes to fit and stays centered; nothing is cut off.
+
 ## Technical notes
 
 - Private Apple APIs are needed (desktops/Spaces, turning off Apple's Cmd+Tab, cross-desktop focus). Keep them all in `Private/` so macOS updates break one place.
@@ -113,4 +131,5 @@ Use Option+Tab, pick the window, release Option.
 - Use ScreenCaptureKit `captureScreenshot` (macOS 26). Stream-based one-shot calls (`captureSampleBuffer`, `captureImage`) create a capture stream per call, which AltTab tied to a WindowServer memory leak. Peek falls back to `captureImage` only when `captureScreenshot` fails (full-screen window on a desktop that isn't showing).
 - Dock hover: watch the Dock's Accessibility tree; reconnect when the Dock restarts.
 - The window list is read on the main thread each time the switcher opens: measured 5–13 ms (60 ms the first time) on this Mac, so it stays there for now. A frozen app can add up to 0.25 s per read (Accessibility timeout); revisit if opening ever feels slow. Switching (focus) runs on its own background queue (a minimized window's raise can take ~0.4 s); the switcher remembers the window it just switched to for 1 s so a quick flip back isn't confused while macOS catches up.
-- Accessibility only sees windows on the current desktop, so windows on other desktops skip the window-type check. AltTab works around this with the private `_AXUIElementCreateWithRemoteToken`. Decided 2026-11-29: wait; revisit at step 6 if odd windows show up on other desktops. Step 5 now uses the same trick, but only when switching to one window (found in ~3 ms).
+- Accessibility only sees windows on the current desktop, so windows on other desktops skip the window-type check. AltTab works around this with the private `_AXUIElementCreateWithRemoteToken`. Decided 2026-11-29: wait; revisit if odd windows show up under All Desktops (step 6 check: none seen yet). Step 5 now uses the same trick, but only when switching to one window (found in ~3 ms).
+- The key above Tab sends key code 50 on ANSI keyboards and 10 on ISO keyboards (e.g. Turkish); Peek accepts both while the switcher is open.

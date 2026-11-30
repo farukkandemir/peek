@@ -56,6 +56,17 @@ struct SwitcherKeysTests {
         #expect(keys.handle(.modifiersChanged([])).swallow == false)
     }
 
+    @Test func graveFlipsTabsOnlyWhileOpen() {
+        var keys = Keys(trigger: .option)
+        #expect(keys.handle(.grave) == (nil, false))
+        _ = keys.handle(.tab([.option]))
+        #expect(keys.handle(.grave) == (.toggleTab, true))
+        #expect(keys.handle(.grave) == (.toggleTab, true))
+        #expect(keys.isActive)
+        _ = keys.handle(.modifiersChanged([]))
+        #expect(keys.handle(.grave) == (nil, false))
+    }
+
     @Test func worksWithCommandAsTheTrigger() {
         let actions = run([.tab([.option]), .tab([.command]), .modifiersChanged([])], trigger: .command)
         #expect(actions == [nil, .open(backwards: false), .commit])
@@ -70,25 +81,25 @@ private func window(_ id: CGWindowID) -> WindowInfo {
 struct SwitcherModelTests {
     @Test func startsOnThePreviousWindowSoAQuickTapFlipsBetweenTheLastTwo() {
         let model = SwitcherModel()
-        model.start(with: [window(1), window(2), window(3)], backwards: false, currentWindowID: 1)
+        model.start(with: [window(1), window(2), window(3)], thisDesktop: [window(1), window(2), window(3)], backwards: false, currentWindowID: 1)
         #expect(model.selectedWindow?.id == 2)
     }
 
     @Test func backwardsStartsOnTheLastWindow() {
         let model = SwitcherModel()
-        model.start(with: [window(1), window(2), window(3)], backwards: true, currentWindowID: 1)
+        model.start(with: [window(1), window(2), window(3)], thisDesktop: [window(1), window(2), window(3)], backwards: true, currentWindowID: 1)
         #expect(model.selectedWindow?.id == 3)
     }
 
     @Test func withOneWindowSelectsIt() {
         let model = SwitcherModel()
-        model.start(with: [window(1)], backwards: false, currentWindowID: 1)
+        model.start(with: [window(1)], thisDesktop: [window(1)], backwards: false, currentWindowID: 1)
         #expect(model.selectedWindow?.id == 1)
     }
 
     @Test func withNoWindowsSelectsNothing() {
         let model = SwitcherModel()
-        model.start(with: [], backwards: false, currentWindowID: nil)
+        model.start(with: [], thisDesktop: [], backwards: false, currentWindowID: nil)
         model.moveNext()
         model.movePrevious()
         #expect(model.selectedWindow == nil)
@@ -96,15 +107,83 @@ struct SwitcherModelTests {
 
     @Test func startsOnTheFirstWindowWhenItIsNotTheOneInFront() {
         let model = SwitcherModel()
-        model.start(with: [window(1), window(2)], backwards: false, currentWindowID: nil)
+        model.start(with: [window(1), window(2)], thisDesktop: [window(1), window(2)], backwards: false, currentWindowID: nil)
         #expect(model.selectedWindow?.id == 1)
-        model.start(with: [window(1), window(2)], backwards: false, currentWindowID: 9)
+        model.start(with: [window(1), window(2)], thisDesktop: [window(1), window(2)], backwards: false, currentWindowID: 9)
         #expect(model.selectedWindow?.id == 1)
+    }
+
+    @Test func opensOnThisDesktopAndFlipsToAllDesktops() {
+        let model = SwitcherModel()
+        model.start(with: [window(1), window(2), window(3)], thisDesktop: [window(1), window(3)], backwards: false, currentWindowID: 1)
+        #expect(model.tab == .thisDesktop)
+        #expect(model.windows.map(\.id) == [1, 3])
+        model.show(.allDesktops)
+        #expect(model.windows.map(\.id) == [1, 2, 3])
+    }
+
+    @Test func flippingTabsKeepsTheHighlightedWindowWhenTheNewTabHasIt() {
+        let model = SwitcherModel()
+        model.start(with: [window(1), window(2), window(3)], thisDesktop: [window(1), window(3)], backwards: false, currentWindowID: 1)
+        #expect(model.selectedWindow?.id == 3)
+        model.show(.allDesktops)
+        #expect(model.selectedWindow?.id == 3)
+    }
+
+    @Test func flippingToATabWithoutTheHighlightedWindowStartsOver() {
+        let model = SwitcherModel()
+        model.start(with: [window(1), window(2), window(3)], thisDesktop: [window(1), window(3)], backwards: false, currentWindowID: 1)
+        model.show(.allDesktops)
+        model.movePrevious()
+        #expect(model.selectedWindow?.id == 2)
+        model.show(.thisDesktop)
+        #expect(model.selectedWindow?.id == 3)
+    }
+
+    @Test func flippingFromAnEmptyThisDesktopHighlightsAWindow() {
+        let model = SwitcherModel()
+        model.start(with: [window(1), window(2)], thisDesktop: [], backwards: false, currentWindowID: 1)
+        #expect(model.selectedWindow == nil)
+        model.show(.allDesktops)
+        #expect(model.selectedWindow?.id == 2)
+    }
+
+    @Test func movingAfterAFlipWrapsWithinTheNewTab() {
+        let model = SwitcherModel()
+        model.start(with: [window(1), window(2), window(3)], thisDesktop: [window(1), window(3)], backwards: false, currentWindowID: 1)
+        model.show(.allDesktops)
+        model.moveNext()
+        #expect(model.selectedWindow?.id == 1)
+        model.show(.thisDesktop)
+        model.movePrevious()
+        #expect(model.selectedWindow?.id == 3)
+    }
+
+    @Test func aQuickSwitchPicksFromEveryDesktop() {
+        let model = SwitcherModel()
+        model.start(with: [window(1), window(2), window(3)], thisDesktop: [window(1), window(3)], backwards: false, currentWindowID: 1)
+        #expect(model.selectedWindow?.id == 3)
+        #expect(model.quickSwitchWindow?.id == 2)
+        model.start(with: [window(1), window(2), window(3)], thisDesktop: [window(1)], backwards: true, currentWindowID: 1)
+        #expect(model.quickSwitchWindow?.id == 3)
+        model.clear()
+        #expect(model.quickSwitchWindow == nil)
+    }
+
+    @Test func everyOpenStartsOnThisDesktop() {
+        let model = SwitcherModel()
+        model.start(with: [window(1)], thisDesktop: [], backwards: false, currentWindowID: nil)
+        model.show(.allDesktops)
+        model.clear()
+        model.start(with: [window(1)], thisDesktop: [], backwards: false, currentWindowID: nil)
+        #expect(model.tab == .thisDesktop)
+        #expect(model.windows.isEmpty)
+        #expect(model.selectedWindow == nil)
     }
 
     @Test func movingWrapsAroundBothWays() {
         let model = SwitcherModel()
-        model.start(with: [window(1), window(2), window(3)], backwards: false, currentWindowID: 1)
+        model.start(with: [window(1), window(2), window(3)], thisDesktop: [window(1), window(2), window(3)], backwards: false, currentWindowID: 1)
         model.moveNext()
         model.moveNext()
         #expect(model.selectedWindow?.id == 1)
@@ -144,11 +223,14 @@ struct SwitcherControllerTests {
         return (controller, focuser)
     }
 
+    // The fake list: 101 on Desktop 1 (current), 102 on Desktop 2, 103 minimized, 104 full screen.
+    // This Desktop shows 101 and 103. A quick tap picks from every desktop.
+
     @Test func aQuickTapSwitchesToThePreviousWindowWithoutShowingThePanel() async {
         let (controller, focuser) = makeController()
         controller.handle(.open(backwards: false))
         controller.handle(.commit)
-        #expect(focuser.focused == [102])
+        #expect(focuser.focused == [102], "102 is on another desktop: a quick tap still reaches it")
         try? await Task.sleep(for: SwitcherController.showDelay + .milliseconds(100))
         #expect(!controller.isPanelVisible)
     }
@@ -198,6 +280,50 @@ struct SwitcherControllerTests {
         #expect(focuser.focused == [102, 101])
     }
 
+    @Test func onceThePanelShowsItSwitchesToTheHighlightedWindowOnThisDesktop() async {
+        let (controller, focuser) = makeController()
+        controller.handle(.open(backwards: false))
+        try? await Task.sleep(for: SwitcherController.showDelay + .milliseconds(100))
+        #expect(controller.isPanelVisible)
+        controller.handle(.commit)
+        #expect(focuser.focused == [103])
+    }
+
+    @Test func aMinimizedWindowFocusedOnAnotherDesktopLeavesThisDesktop() {
+        let focuser = FakeWindowFocuser()
+        let controller = SwitcherController(
+            source: FakeWindowSource(),
+            thumbnails: ThumbnailStore(capturer: FakeThumbnailCapturer(skipped: [])),
+            focuser: focuser,
+            desktopsOfWindow: { $0 == 103 ? [2] : [] }
+        )
+        controller.noteFocused(103)
+        controller.noteFocused(101)
+        controller.handle(.open(backwards: false))
+        #expect(controller.model.windows.map(\.id) == [101])
+        controller.handle(.cancel)
+    }
+
+    @Test func flippingToAllDesktopsShowsThePanelAndReachesOtherDesktops() {
+        let (controller, focuser) = makeController()
+        controller.handle(.open(backwards: false))
+        #expect(controller.model.windows.map(\.id) == [101, 103])
+        controller.handle(.toggleTab)
+        #expect(controller.isPanelVisible)
+        #expect(controller.model.windows.map(\.id) == [101, 102, 103, 104])
+        controller.handle(.next)
+        controller.handle(.commit)
+        #expect(focuser.focused == [104])
+    }
+
+    @Test func aFlipWithNothingOpenDoesNothing() {
+        let (controller, focuser) = makeController()
+        controller.handle(.toggleTab)
+        #expect(!controller.isPanelVisible)
+        controller.handle(.commit)
+        #expect(focuser.focused.isEmpty)
+    }
+
     @Test func showsThePanelAfterAShortHold() async {
         let (controller, _) = makeController()
         controller.handle(.open(backwards: false))
@@ -214,7 +340,7 @@ struct SwitcherControllerTests {
         controller.handle(.next)
         #expect(controller.isPanelVisible)
         controller.handle(.commit)
-        #expect(focuser.focused == [103])
+        #expect(focuser.focused == [101])
         #expect(!controller.isPanelVisible)
     }
 
@@ -246,6 +372,8 @@ struct KeyboardTapMappingTests {
         #expect(KeyboardTap.event(type: .keyDown, keyCode: KeyboardTap.tabKeyCode, flags: [.maskAlternate, .maskShift])
             == .tab([.option, .shift]))
         #expect(KeyboardTap.event(type: .keyDown, keyCode: KeyboardTap.escapeKeyCode, flags: []) == .escape)
+        #expect(KeyboardTap.event(type: .keyDown, keyCode: 50, flags: [.maskAlternate]) == .grave)
+        #expect(KeyboardTap.event(type: .keyDown, keyCode: 10, flags: [.maskAlternate]) == .grave, "ISO keyboards")
         #expect(KeyboardTap.event(type: .flagsChanged, keyCode: 0, flags: [.maskCommand, .maskControl])
             == .modifiersChanged([.command, .control]))
     }

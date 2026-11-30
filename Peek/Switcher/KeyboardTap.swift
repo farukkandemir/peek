@@ -7,6 +7,8 @@ import Synchronization
 nonisolated final class KeyboardTap: Sendable {
     static let tabKeyCode: Int64 = 48
     static let escapeKeyCode: Int64 = 53
+    /// The key above Tab: ` on ANSI keyboards; on ISO keyboards (e.g. Turkish) it sends the "section" code.
+    static let aboveTabKeyCodes: Set<Int64> = [50, 10]
 
     private struct State {
         var keys: SwitcherKeys
@@ -97,6 +99,7 @@ nonisolated final class KeyboardTap: Sendable {
         switch type {
         case .keyDown where keyCode == tabKeyCode: .tab(modifiers(flags))
         case .keyDown where keyCode == escapeKeyCode: .escape
+        case .keyDown where aboveTabKeyCodes.contains(keyCode): .grave
         case .flagsChanged: .modifiersChanged(modifiers(flags))
         default: nil
         }

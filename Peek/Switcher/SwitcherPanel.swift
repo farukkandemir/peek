@@ -5,8 +5,8 @@ import SwiftUI
 final class SwitcherPanel: NSPanel {
     private let hostingView: NSHostingView<SwitcherView>
 
-    init(model: SwitcherModel, thumbnails: ThumbnailStore) {
-        hostingView = NSHostingView(rootView: SwitcherView(model: model, thumbnails: thumbnails))
+    init(model: SwitcherModel, thumbnails: ThumbnailStore, onSelectTab: @escaping (DesktopTab) -> Void) {
+        hostingView = NSHostingView(rootView: SwitcherView(model: model, thumbnails: thumbnails, onSelectTab: onSelectTab))
         super.init(
             contentRect: .zero,
             styleMask: [.borderless, .nonactivatingPanel],

@@ -1,7 +1,7 @@
 import Foundation
 
 /// Turns the raw key stream into switcher actions: hold the trigger modifier and tap Tab to open
-/// and move, release the modifier to switch, Escape to cancel.
+/// and move, ` to flip between This Desktop and All Desktops, release the modifier to switch, Escape to cancel.
 /// macOS sometimes drops events, so it recovers when a release goes missing.
 nonisolated struct SwitcherKeys: Sendable {
     struct Modifiers: OptionSet, Sendable, Hashable {
@@ -15,6 +15,8 @@ nonisolated struct SwitcherKeys: Sendable {
     enum Event: Equatable, Sendable {
         case tab(Modifiers)
         case escape
+        /// The ` key, above Tab.
+        case grave
         case modifiersChanged(Modifiers)
     }
 
@@ -22,6 +24,7 @@ nonisolated struct SwitcherKeys: Sendable {
         case open(backwards: Bool)
         case next
         case previous
+        case toggleTab
         case commit
         case cancel
     }
@@ -56,6 +59,10 @@ nonisolated struct SwitcherKeys: Sendable {
             guard isActive else { return (nil, false) }
             isActive = false
             return (.cancel, true)
+
+        case .grave:
+            guard isActive else { return (nil, false) }
+            return (.toggleTab, true)
 
         case .modifiersChanged(let modifiers):
             guard isActive, !modifiers.contains(trigger) else { return (nil, false) }

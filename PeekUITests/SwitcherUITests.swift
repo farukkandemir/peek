@@ -28,8 +28,24 @@ final class SwitcherUITests: XCTestCase {
 
     @MainActor
     private func selected() -> [Int] {
-        [101, 102, 103, 104].filter { app.descendants(matching: .any)["switcher.item.\($0)"].isSelected }
+        [101, 102, 103, 104].filter {
+            let item = app.descendants(matching: .any)["switcher.item.\($0)"]
+            return item.exists && item.isSelected
+        }
     }
+
+    @MainActor
+    private func item(_ id: Int) -> XCUIElement {
+        app.descendants(matching: .any)["switcher.item.\(id)"]
+    }
+
+    @MainActor
+    private func tab(_ name: String) -> XCUIElement {
+        app.descendants(matching: .any)["switcher.tab.\(name)"]
+    }
+
+    // The fake list: 101 on Desktop 1 (current), 102 on Desktop 2, 103 minimized, 104 full screen.
+    // This Desktop shows 101 and 103.
 
     @MainActor
     func testHoldingOptionAndTappingTabShowsWindowsAndMovesTheHighlight() {
@@ -38,16 +54,18 @@ final class SwitcherUITests: XCTestCase {
         XCUIElement.perform(withKeyModifiers: .option) {
             app.typeKey(XCUIKeyboardKey.tab, modifierFlags: .option)
             XCTAssertTrue(panel.waitForExistence(timeout: 2))
-            for id in [101, 102, 103, 104] {
-                XCTAssertTrue(app.descendants(matching: .any)["switcher.item.\(id)"].exists, "missing \(id)")
-            }
-            XCTAssertEqual(selected(), [102])
-
-            app.typeKey(XCUIKeyboardKey.tab, modifierFlags: .option)
+            XCTAssertTrue(tab("thisDesktop").isSelected)
+            XCTAssertTrue(item(101).exists)
+            XCTAssertTrue(item(103).exists)
+            XCTAssertFalse(item(102).exists, "102 is on another desktop")
+            XCTAssertFalse(item(104).exists, "104 is on another desktop")
             XCTAssertEqual(selected(), [103])
 
+            app.typeKey(XCUIKeyboardKey.tab, modifierFlags: .option)
+            XCTAssertEqual(selected(), [101])
+
             app.typeKey(XCUIKeyboardKey.tab, modifierFlags: [.option, .shift])
-            XCTAssertEqual(selected(), [102])
+            XCTAssertEqual(selected(), [103])
         }
 
         XCTAssertTrue(panel.waitForNonExistence(timeout: 2), "releasing Option should close the switcher")
@@ -72,7 +90,65 @@ final class SwitcherUITests: XCTestCase {
         XCUIElement.perform(withKeyModifiers: [.option, .shift]) {
             app.typeKey(XCUIKeyboardKey.tab, modifierFlags: [.option, .shift])
             XCTAssertTrue(panel.waitForExistence(timeout: 2))
-            XCTAssertEqual(selected(), [104])
+            XCTAssertEqual(selected(), [103])
+        }
+    }
+
+    @MainActor
+    func testGraveFlipsBetweenThisDesktopAndAllDesktops() {
+        launch()
+
+        XCUIElement.perform(withKeyModifiers: .option) {
+            app.typeKey(XCUIKeyboardKey.tab, modifierFlags: .option)
+            XCTAssertTrue(panel.waitForExistence(timeout: 2))
+
+            app.typeKey("`", modifierFlags: .option)
+            XCTAssertTrue(tab("allDesktops").isSelected)
+            for id in [101, 102, 103, 104] {
+                XCTAssertTrue(item(id).exists, "missing \(id)")
+            }
+            XCTAssertEqual(selected(), [103], "the highlighted window stays highlighted")
+
+            app.typeKey("`", modifierFlags: .option)
+            XCTAssertTrue(tab("thisDesktop").isSelected)
+            XCTAssertFalse(item(102).exists)
+        }
+
+        XCTAssertTrue(panel.waitForNonExistence(timeout: 2))
+    }
+
+    @MainActor
+    func testClickingATabSwitchesToIt() {
+        launch()
+
+        XCUIElement.perform(withKeyModifiers: .option) {
+            app.typeKey(XCUIKeyboardKey.tab, modifierFlags: .option)
+            XCTAssertTrue(panel.waitForExistence(timeout: 2))
+            XCTAssertTrue(tab("allDesktops").waitForExistence(timeout: 2))
+            tab("allDesktops").click()
+            XCTAssertTrue(item(102).waitForExistence(timeout: 2))
+            XCTAssertTrue(tab("allDesktops").isSelected)
+            XCTAssertTrue(panel.exists, "clicking a tab keeps the switcher open")
+        }
+    }
+
+    @MainActor
+    func testEveryOpenStartsOnThisDesktop() {
+        launch()
+
+        XCUIElement.perform(withKeyModifiers: .option) {
+            app.typeKey(XCUIKeyboardKey.tab, modifierFlags: .option)
+            XCTAssertTrue(panel.waitForExistence(timeout: 2))
+            app.typeKey("`", modifierFlags: .option)
+            XCTAssertTrue(tab("allDesktops").isSelected)
+            app.typeKey(XCUIKeyboardKey.escape, modifierFlags: .option)
+            XCTAssertTrue(panel.waitForNonExistence(timeout: 2))
+        }
+        XCUIElement.perform(withKeyModifiers: .option) {
+            app.typeKey(XCUIKeyboardKey.tab, modifierFlags: .option)
+            XCTAssertTrue(panel.waitForExistence(timeout: 2))
+            XCTAssertTrue(tab("thisDesktop").isSelected)
+            app.typeKey(XCUIKeyboardKey.escape, modifierFlags: .option)
         }
     }
 }
