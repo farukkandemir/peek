@@ -4,6 +4,9 @@ import AppKit
 final class SwitcherController {
     /// A quick tap-and-release switches without the panel flashing on screen.
     static let showDelay: Duration = .milliseconds(100)
+    /// How long a switch Peek just made counts as the front window, while macOS is still catching up
+    /// (switching runs in the background and can take ~0.4 s for a minimized window).
+    static let pendingSwitchWindow: Duration = .seconds(1)
 
     let model = SwitcherModel()
     private let source: WindowSource
@@ -13,6 +16,7 @@ final class SwitcherController {
     private var recent = RecentWindows()
     private var isOpen = false
     private var showTask: Task<Void, Never>?
+    private var pendingSwitch: (windowID: CGWindowID, until: ContinuousClock.Instant)?
 
     private(set) var isPanelVisible = false
 
@@ -47,6 +51,7 @@ final class SwitcherController {
             if let target {
                 focuser.focus(target)
                 recent.noteFocused(target.id)
+                pendingSwitch = (target.id, ContinuousClock.now + Self.pendingSwitchWindow)
             }
         case .cancel:
             close()
@@ -54,7 +59,7 @@ final class SwitcherController {
     }
 
     private func open(backwards: Bool) {
-        let current = focuser.frontmostWindowID()
+        let current = currentWindowID()
         if let current { recent.noteFocused(current) }
         var snapshot = source.snapshot()
         snapshot.windows = recent.order(snapshot.windows)
@@ -68,6 +73,15 @@ final class SwitcherController {
             guard !Task.isCancelled else { return }
             self?.showPanel()
         }
+    }
+
+    /// The window in front: the one Peek just switched to if macOS may not have caught up yet.
+    private func currentWindowID() -> CGWindowID? {
+        if let pendingSwitch, ContinuousClock.now < pendingSwitch.until {
+            return pendingSwitch.windowID
+        }
+        pendingSwitch = nil
+        return focuser.frontmostWindowID()
     }
 
     private func showPanel() {

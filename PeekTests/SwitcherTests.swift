@@ -134,8 +134,8 @@ struct RecentWindowsTests {
 
 @MainActor
 struct SwitcherControllerTests {
-    private func makeController(frontmost: CGWindowID? = 101) -> (SwitcherController, FakeWindowFocuser) {
-        let focuser = FakeWindowFocuser(frontmost: frontmost)
+    private func makeController(frontmost: CGWindowID? = 101, switchesInstantly: Bool = true) -> (SwitcherController, FakeWindowFocuser) {
+        let focuser = FakeWindowFocuser(frontmost: frontmost, switchesInstantly: switchesInstantly)
         let controller = SwitcherController(
             source: FakeWindowSource(),
             thumbnails: ThumbnailStore(capturer: FakeThumbnailCapturer(skipped: [])),
@@ -162,6 +162,15 @@ struct SwitcherControllerTests {
         try? await Task.sleep(for: .milliseconds(60))
         #expect(!controller.isPanelVisible)
         controller.handle(.cancel)
+    }
+
+    @Test func aQuickFlipBackWorksWhileTheFirstSwitchIsStillInProgress() {
+        let (controller, focuser) = makeController(switchesInstantly: false)
+        controller.handle(.open(backwards: false))
+        controller.handle(.commit)
+        controller.handle(.open(backwards: false))
+        controller.handle(.commit)
+        #expect(focuser.focused == [102, 101])
     }
 
     @Test func whenTheFrontAppHasNoWindowAQuickTapGoesToTheMostRecentWindow() {

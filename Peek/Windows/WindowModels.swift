@@ -7,7 +7,7 @@ struct Desktop: Identifiable, Equatable {
     var isFullscreen = false
 }
 
-struct WindowInfo: Identifiable, Equatable {
+nonisolated struct WindowInfo: Identifiable, Equatable, Sendable {
     enum Location: Equatable {
         /// Usually one desktop; several when the window is set to appear on all desktops.
         case desktops([CGSSpaceID])

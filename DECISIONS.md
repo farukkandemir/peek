@@ -28,7 +28,7 @@ Each step must run and be tested before moving on.
 2. [x] Window list: debug window listing every window (app, title, which desktop).
 3. [x] Thumbnails: saved pictures in the debug list; check speed with 20+ windows.
 4. [x] Switcher on a safe test shortcut (Option+Tab): hold, tap, release, window comes forward.
-5. [ ] Reliable focusing: other desktops, minimized windows, multi-window apps.
+5. [x] Reliable focusing: other desktops, minimized windows, multi-window apps.
 6. [ ] This Desktop / All Desktops tabs.
 7. [ ] Move to Cmd+Tab: turn off Apple's; restore it on quit and after a crash.
 8. [ ] Dock hover detection (log only); survives `killall Dock`.
@@ -92,11 +92,25 @@ Focusing works for windows on this desktop; other desktops and minimized windows
 8. It feels instant: no lag when opening or moving.
 9. Switch windows by clicking them, then Option+Tab: the order follows what you used most recently.
 
+### Step 5 — reliable focusing
+
+Use Option+Tab, pick the window, release Option.
+
+1. A window on another desktop: macOS switches to that desktop and the window is in front, ready to type in.
+2. A full-screen app (its own desktop): switches to it.
+3. A minimized window: comes back out of the Dock, in front.
+4. A hidden app (Cmd+H): shows again, with the picked window in front.
+5. An app with several windows (e.g. 3 Finder windows): exactly the picked one comes forward, not just the app.
+6. Two apps on different desktops: quick Option+Tab flips between them, switching desktops each time.
+7. After switching, the keyboard goes to the picked window (type and check).
+8. Windows on this desktop still switch as before (no regression).
+
 ## Technical notes
 
 - Private Apple APIs are needed (desktops/Spaces, turning off Apple's Cmd+Tab, cross-desktop focus). Keep them all in `Private/` so macOS updates break one place.
 - Window pictures: AltTab measured ~650 ms each; on this Mac (macOS 26.6) they took 10–20 ms each (8 windows in 0.16 s). Still: always show saved pictures instantly and refresh in the background; never make the panel wait. Captures run one at a time.
+- Switching to another desktop (found 2026-11-29 on macOS 26.6): `_SLPSSetFrontProcessWithOptions` (mode 0x200) brings the app forward but no longer switches desktops by itself. Raising the window's Accessibility element does, so Peek finds that element with `_AXUIElementCreateWithRemoteToken` and raises it.
 - Use ScreenCaptureKit `captureScreenshot` (macOS 26). Stream-based one-shot calls (`captureSampleBuffer`, `captureImage`) create a capture stream per call, which AltTab tied to a WindowServer memory leak. Peek falls back to `captureImage` only when `captureScreenshot` fails (full-screen window on a desktop that isn't showing).
 - Dock hover: watch the Dock's Accessibility tree; reconnect when the Dock restarts.
-- The window list is read on the main thread each time the switcher opens: measured 5–13 ms (60 ms the first time) on this Mac, so it stays there for now. A frozen app can add up to 0.25 s per read (Accessibility timeout); revisit if opening ever feels slow.
-- Accessibility only sees windows on the current desktop, so windows on other desktops skip the window-type check. AltTab works around this with the private `_AXUIElementCreateWithRemoteToken`. Decided 2026-11-29: wait; revisit at step 6 if odd windows show up on other desktops.
+- The window list is read on the main thread each time the switcher opens: measured 5–13 ms (60 ms the first time) on this Mac, so it stays there for now. A frozen app can add up to 0.25 s per read (Accessibility timeout); revisit if opening ever feels slow. Switching (focus) runs on its own background queue (a minimized window's raise can take ~0.4 s); the switcher remembers the window it just switched to for 1 s so a quick flip back isn't confused while macOS catches up.
+- Accessibility only sees windows on the current desktop, so windows on other desktops skip the window-type check. AltTab works around this with the private `_AXUIElementCreateWithRemoteToken`. Decided 2026-11-29: wait; revisit at step 6 if odd windows show up on other desktops. Step 5 now uses the same trick, but only when switching to one window (found in ~3 ms).
