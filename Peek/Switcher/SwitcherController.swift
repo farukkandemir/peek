@@ -47,6 +47,11 @@ final class SwitcherController {
         desktopMemory.note(id, on: desktopsOfWindow(id))
     }
 
+    /// Sorts windows most recently used first, the order the switcher shows (used by the Dock preview).
+    func recentOrder(_ windows: [WindowInfo]) -> [WindowInfo] {
+        recent.order(windows)
+    }
+
     func handle(_ action: SwitcherKeys.Action) {
         switch action {
         case .open(let backwards):

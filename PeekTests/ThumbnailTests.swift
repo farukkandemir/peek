@@ -77,6 +77,15 @@ struct ThumbnailStoreTests {
         #expect(Set(store.images.keys) == [2])
     }
 
+    @Test func keepsPicturesOfWindowsThatStillExistButArentRefreshed() async {
+        let store = ThumbnailStore(capturer: RecordingCapturer())
+        store.refresh(WindowListSnapshot(desktops: desktops, windows: [window(1), window(2), window(3)]))
+        await store.waitForRefresh()
+
+        store.refresh(WindowListSnapshot(desktops: desktops, windows: [window(2)]), keeping: [1, 2])
+        #expect(Set(store.images.keys) == [1, 2], "1 still exists; 3 was closed")
+    }
+
     @Test func keepsTheOldPictureUntilTheNewOneArrives() async {
         let store = ThumbnailStore(capturer: RecordingCapturer(delays: [.zero, .seconds(5)]))
         let snapshot = WindowListSnapshot(desktops: desktops, windows: [window(1)])

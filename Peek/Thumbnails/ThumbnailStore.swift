@@ -19,9 +19,11 @@ final class ThumbnailStore {
 
     /// Captures the snapshot's windows again. Only one refresh runs at a time: a new one cancels the previous.
     /// Windows with no picture yet go first, so a refresh that keeps getting restarted still reaches them.
-    func refresh(_ snapshot: WindowListSnapshot) {
+    /// Pictures of windows not in the snapshot are dropped, except those in `keeping` (windows that
+    /// still exist but aren't being refreshed this time).
+    func refresh(_ snapshot: WindowListSnapshot, keeping: Set<CGWindowID> = []) {
         let ids = snapshot.windows.map(\.id)
-        let current = Set(ids)
+        let current = Set(ids).union(keeping)
         images = images.filter { current.contains($0.key) }
 
         let missing = ids.filter { images[$0] == nil }

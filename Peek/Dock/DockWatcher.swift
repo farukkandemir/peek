@@ -10,7 +10,8 @@ final class DockWatcher {
     static let dockBundleID = "com.apple.dock"
     static let reconnectInterval: Duration = .seconds(2)
 
-    private let onChange: (DockHover?) -> Void
+    /// The hover, and the hovered icon's frame in Accessibility coordinates.
+    private let onChange: (DockHover?, CGRect?) -> Void
     private var connection: (pid: pid_t, observer: AXObserver, list: AXUIElement)?
     private var changes = DockHoverChanges()
     private var reconnectTask: Task<Void, Never>?
@@ -18,7 +19,7 @@ final class DockWatcher {
     /// Every call into the Dock waits at most this long, so a hung Dock can't freeze Peek.
     private static let timeout: Float = 0.25
 
-    init(onChange: @escaping (DockHover?) -> Void) {
+    init(onChange: @escaping (DockHover?, CGRect?) -> Void) {
         self.onChange = onChange
     }
 
@@ -38,6 +39,13 @@ final class DockWatcher {
                 try? await Task.sleep(for: Self.reconnectInterval)
             }
         }
+    }
+
+    /// The Dock's process and its icon list's frame in Accessibility coordinates. While an auto-hiding
+    /// Dock is hidden or sliding, the frame is below (or beside) the screen; its size stays right.
+    func dockList() -> (pid: pid_t, frame: CGRect)? {
+        guard let connection, let frame = Self.frame(of: connection.list) else { return nil }
+        return (connection.pid, frame)
     }
 
     private func connectIfNeeded() {
@@ -86,12 +94,14 @@ final class DockWatcher {
         let running = NSWorkspace.shared.runningApplications.map {
             RunningAppFacts(pid: $0.processIdentifier, bundleURL: $0.bundleURL)
         }
-        report(DockHover.from(item.map(Self.facts), running: running))
+        let facts = item.map(Self.facts)
+        report(DockHover.from(facts, running: running), frame: facts?.frame)
     }
 
-    private func report(_ hover: DockHover?) {
+    /// Only changes are reported; the frame alone changing (Dock magnification) doesn't count.
+    private func report(_ hover: DockHover?, frame: CGRect? = nil) {
         guard changes.update(hover) else { return }
-        onChange(hover)
+        onChange(hover, frame)
     }
 
     private static func facts(_ item: AXUIElement) -> DockItemFacts {
@@ -99,8 +109,20 @@ final class DockWatcher {
         return DockItemFacts(
             subrole: string(item, kAXSubroleAttribute),
             title: string(item, kAXTitleAttribute),
-            url: attribute(item, kAXURLAttribute) as? URL
+            url: attribute(item, kAXURLAttribute) as? URL,
+            frame: frame(of: item)
         )
+    }
+
+    private static func frame(of element: AXUIElement) -> CGRect? {
+        var origin = CGPoint.zero
+        var size = CGSize.zero
+        guard let position = attribute(element, kAXPositionAttribute), CFGetTypeID(position) == AXValueGetTypeID(),
+              let sizeValue = attribute(element, kAXSizeAttribute), CFGetTypeID(sizeValue) == AXValueGetTypeID(),
+              AXValueGetValue(position as! AXValue, .cgPoint, &origin),
+              AXValueGetValue(sizeValue as! AXValue, .cgSize, &size)
+        else { return nil }
+        return CGRect(origin: origin, size: size)
     }
 
     private static func children(of element: AXUIElement) -> [AXUIElement] {

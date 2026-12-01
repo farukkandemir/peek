@@ -11,9 +11,11 @@ Answers to questions SPEC.md doesn't cover. SPEC.md stays the source for *what* 
 - **Switching desktop tabs:** while holding Cmd, press **`** (key above Tab) to flip between This Desktop and All Desktops. Clicking a tab also works.
 - **Shortcut (2026-11-30):** the switcher stays on **Option+Tab** (Option+Shift+Tab backwards, Option+` for tabs); Apple's Cmd+Tab is left alone. SPEC.md's "replaces Cmd+Tab" is deferred: step 7 moved to Later, to revisit after using Peek day to day. Where this file says Cmd below, read Option.
 - **Desktop tabs (2026-11-29):** every open starts on This Desktop. A minimized window belongs to the desktop Peek last saw it on (Peek notes a window's desktop when it gets focus and when the switcher opens); if Peek never saw it, it shows under This Desktop. A quick tap-and-release (no panel) still flips to the previous window on *any* desktop.
+- **Dock preview (2026-11-30):** shows all of that app's windows (every desktop, minimized, hidden), most recently used first like the switcher, wrapping after 6 per row. It stays open while the mouse is on the icon, the preview, or the gap between them (checked by where the mouse really is, every 0.1 s). With a preview open, moving to another app icon switches the preview at once (no second 0.3 s wait). Folders, the Trash and apps that aren't running close it.
 - **Which windows show:** normal windows, minimized windows, windows of hidden apps, and fullscreen apps. Apps with no open windows are skipped.
 - **Monitors:** single monitor only for now.
-- **Dock previews:** appear after the mouse rests on a Dock icon for 0.3 s. Apps with no open windows show no preview.
+- **Dock previews:** appear after the mouse rests on a Dock icon for 0.2 s (was 0.3 s; changed 2026-11-30 to match DockDoor, felt slow). Apps with no open windows show no preview.
+- **Dock preview feel (2026-11-30, after trying it):** Windows-like: fades in while rising 8 pt (0.18 s), glides to the next icon when you move along the Dock (0.2 s), fades out (0.2 s). Pictures start being taken the moment the mouse lands on an icon, and the switcher's last pictures fill in until then. An auto-hiding Dock is held up while the preview is open (DockDoor's technique), and the preview is placed where the Dock settles, not where it is mid-slide.
 - **Menu bar icon:** Quit Peek and Preferences. (Quit would also turn Apple's Cmd+Tab back on, once step 7 is done.)
 - **Preferences (v1):** Launch at login, and permission status (Accessibility, Screen Recording) with a button to open System Settings. Nothing else.
 
@@ -21,6 +23,7 @@ Answers to questions SPEC.md doesn't cover. SPEC.md stays the source for *what* 
 
 - Size options (thumbnail size etc.) and other look-and-feel settings, like AltTab/DockDoor offer.
 - Move to Cmd+Tab (was build step 7): turn off Apple's; restore it on quit and after a crash. Only if Option+Tab stops feeling right.
+- Dock preview extras from Windows: a close (X) button on each picture, and showing the full window while the mouse rests on its picture (Aero Peek).
 - Speed pass: make opening and moving even faster than it is at step 4 (measure first, e.g. time from Tab to panel on screen).
 
 ## Build plan
@@ -140,6 +143,20 @@ In Terminal, run this and leave it open (it prints what Peek sees):
 8. Rest on a not-running app's icon and click it to launch: a new line shows the same app with a pid.
 9. Nothing else changes: no popups yet, Option+Tab works as before.
 
+### Step 9 — Dock preview popup
+
+1. Rest the mouse on a running app's Dock icon: after about 0.2 s a popup with its window pictures fades in, rising slightly, just above the icon. The pictures are there right away (not app icons first, except for a window never seen before).
+2. Sliding quickly across the Dock shows no popups.
+3. Move the mouse up into the popup: it stays open; each picture highlights under the mouse.
+4. Click a picture: that exact window comes forward (also one on another desktop or minimized), and the popup closes.
+5. Move the mouse away from both the icon and the popup: it fades out right away.
+6. With a popup open, slide to another app's icon: the popup glides over to that app at once.
+7. Apps with no open windows, apps that aren't running, folders and the Trash: no popup.
+8. An app with several windows (e.g. 3 Finder windows): all show, most recent first; with more than 6 they wrap into a second row and all stay on screen.
+9. Option+Tab still works, and its pictures aren't lost after using the Dock preview.
+10. With the Dock on auto-hide: the popup sits just above the Dock (not overlapping it), the Dock stays up while the mouse is in the popup, and it slides away once the popup closes (also after clicking a picture). No flicker between apps.
+11. With Dock magnification on, the popup sits above the magnified icon, not over it; moving the mouse across a wide popup doesn't make it jump to the app whose icon is underneath.
+
 ## Technical notes
 
 - Private Apple APIs are needed (desktops/Spaces, turning off Apple's Cmd+Tab, cross-desktop focus). Keep them all in `Private/` so macOS updates break one place.
@@ -150,3 +167,5 @@ In Terminal, run this and leave it open (it prints what Peek sees):
 - The window list is read on the main thread each time the switcher opens: measured 5–13 ms (60 ms the first time) on this Mac, so it stays there for now. A frozen app can add up to 0.25 s per read (Accessibility timeout); revisit if opening ever feels slow. Switching (focus) runs on its own background queue (a minimized window's raise can take ~0.4 s); the switcher remembers the window it just switched to for 1 s so a quick flip back isn't confused while macOS catches up.
 - Accessibility only sees windows on the current desktop, so windows on other desktops skip the window-type check. AltTab works around this with the private `_AXUIElementCreateWithRemoteToken`. Decided 2026-11-29: wait; revisit if odd windows show up under All Desktops (step 6 check: none seen yet). Step 5 now uses the same trick, but only when switching to one window (found in ~3 ms).
 - The key above Tab sends key code 50 on ANSI keyboards and 10 on ISO keyboards (e.g. Turkish); Peek accepts both while the switcher is open.
+- Auto-hiding Dock (checked 2026-11-30 on macOS 26.6): while hidden, the Dock reports its icon list just below the screen (y = screen height); mid-slide, in between. So the preview takes only the icon's position along the Dock and puts it against the screen edge using the Dock's size. To hold the Dock up, Peek listens (listen-only event tap on the Dock's process) for the "mouse left" events the Dock gets and answers each with a pretend mouse move at the screen edge; on close it sends a pretend "mouse left". Auto-hide is read with the private `CoreDockGetAutoHideEnabled` (in `Private/`).
+- The Dock preview has its own thumbnail store: sharing the switcher's would make each cancel the other's picture refresh.

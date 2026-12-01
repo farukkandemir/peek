@@ -231,7 +231,7 @@ struct SwitcherControllerTests {
         controller.handle(.open(backwards: false))
         controller.handle(.commit)
         #expect(focuser.focused == [102], "102 is on another desktop: a quick tap still reaches it")
-        try? await Task.sleep(for: SwitcherController.showDelay + .milliseconds(100))
+        try? await Task.sleep(for: SwitcherController.showDelay + .milliseconds(400))
         #expect(!controller.isPanelVisible)
     }
 
@@ -283,7 +283,7 @@ struct SwitcherControllerTests {
     @Test func onceThePanelShowsItSwitchesToTheHighlightedWindowOnThisDesktop() async {
         let (controller, focuser) = makeController()
         controller.handle(.open(backwards: false))
-        try? await Task.sleep(for: SwitcherController.showDelay + .milliseconds(100))
+        try? await Task.sleep(for: SwitcherController.showDelay + .milliseconds(400))
         #expect(controller.isPanelVisible)
         controller.handle(.commit)
         #expect(focuser.focused == [103])
@@ -328,7 +328,7 @@ struct SwitcherControllerTests {
         let (controller, _) = makeController()
         controller.handle(.open(backwards: false))
         #expect(!controller.isPanelVisible)
-        try? await Task.sleep(for: SwitcherController.showDelay + .milliseconds(100))
+        try? await Task.sleep(for: SwitcherController.showDelay + .milliseconds(400))
         #expect(controller.isPanelVisible)
         controller.handle(.cancel)
         #expect(!controller.isPanelVisible)

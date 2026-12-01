@@ -6,6 +6,8 @@ struct DockItemFacts: Equatable {
     var title: String?
     /// The app's bundle on disk, for app icons.
     var url: URL?
+    /// Where the icon is on screen, in Accessibility coordinates (origin top-left of the main screen).
+    var frame: CGRect?
 }
 
 /// An app running with the given bundle, as far as hover detection cares.

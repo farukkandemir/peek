@@ -40,9 +40,18 @@ final class AppServices: NSObject, NSApplicationDelegate {
     private lazy var focusTracker = FocusTracker { [weak self] id in
         self?.switcher.noteFocused(id)
     }
-    /// Step 8: only logs what the mouse is on; the Dock preview comes in step 9.
-    private lazy var dockWatcher = DockWatcher { hover in
+    private(set) lazy var dockPreview: DockPreviewController = DockPreviewController(
+        source: windowSource,
+        thumbnails: ThumbnailStore(capturer: ThumbnailCapturerFactory.make()),
+        focuser: WindowFocuserFactory.make(),
+        order: { [weak self] windows in self?.switcher.recentOrder(windows) ?? windows },
+        fallbackImage: { [weak self] id in self?.thumbnails.images[id] },
+        dockList: { [weak self] in self?.dockWatcher.dockList() },
+        mouseLocation: Self.previewMouseLocation()
+    )
+    private lazy var dockWatcher: DockWatcher = DockWatcher { [weak self] hover, frame in
         Logger.dock.info("Dock hover: \(hover.map { String(describing: $0) } ?? "nothing", privacy: .public)")
+        self?.dockPreview.hoverChanged(hover, accessibilityFrame: frame)
     }
     private lazy var keyboard = KeyboardTap(trigger: Self.switcherTrigger) { [weak self] action in
         self?.switcher.handle(action)
@@ -50,17 +59,52 @@ final class AppServices: NSObject, NSApplicationDelegate {
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         _ = switcher
+        #if DEBUG
+        if showFakeDockHover() { return }
+        #endif
         startWhenTrusted()
     }
 
+    /// The real mouse; with a pretend Dock hover (UI tests), a mouse resting on the pretend icon.
+    private static func previewMouseLocation() -> () -> CGPoint {
+        #if DEBUG
+        if let icon = fakeDockIcon {
+            let height = NSScreen.screens.first?.frame.height ?? 0
+            let appKit = DockPreviewPlacement.appKitFrame(fromAccessibility: icon, mainScreenHeight: height)
+            return { CGPoint(x: appKit.midX, y: appKit.midY) }
+        }
+        #endif
+        return { NSEvent.mouseLocation }
+    }
+
+    #if DEBUG
+    /// A pretend Dock icon at the bottom middle of the screen, in Accessibility coordinates.
+    private static var fakeDockIcon: CGRect? {
+        guard UserDefaults.standard.integer(forKey: "PeekFakeDockHover") != 0,
+              let screen = NSScreen.screens.first?.frame else { return nil }
+        return CGRect(x: screen.midX - 24, y: screen.height - 64, width: 48, height: 48)
+    }
+
+    /// UI tests pass `-PeekFakeDockHover <pid>` (with the fake window list) to show the Dock preview
+    /// for a fake app above a pretend icon at the bottom middle of the screen, with no real Dock.
+    /// The keyboard tap still starts.
+    private func showFakeDockHover() -> Bool {
+        guard let icon = Self.fakeDockIcon else { return false }
+        let pid = UserDefaults.standard.integer(forKey: "PeekFakeDockHover")
+        dockPreview.hoverChanged(.app(name: "Fake", pid: pid_t(pid)), accessibilityFrame: icon)
+        startWhenTrusted(watchDock: false)
+        return true
+    }
+    #endif
+
     /// The keyboard tap and focus tracking only work once Accessibility is granted, so keep trying until it is.
-    private func startWhenTrusted() {
+    private func startWhenTrusted(watchDock: Bool = true) {
         Task {
             while !keyboard.start() {
                 try? await Task.sleep(for: .seconds(2))
             }
             focusTracker.start()
-            dockWatcher.start()
+            if watchDock { dockWatcher.start() }
         }
     }
 }
