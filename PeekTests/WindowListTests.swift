@@ -224,15 +224,15 @@ struct OtherDesktopWindowCheckerTests {
     }
 
     /// 1 is a real window, 2 a helper, 3 belongs to a frozen app, 4's subrole can't be read.
-    private func make(_ calls: Calls) -> OtherDesktopWindowChecker {
-        OtherDesktopWindowChecker { _, id in
+    private func make(_ calls: Calls, now: @escaping () -> ContinuousClock.Instant = { .now }) -> OtherDesktopWindowChecker {
+        OtherDesktopWindowChecker(lookup: { _, id in
             calls.add(id)
             switch id {
             case 1: return .found(subrole: "AXStandardWindow")
             case 2: return .notFound
             default: return .unsure
             }
-        }
+        }, now: now)
     }
 
     private func helper(_ id: CGWindowID, pid: pid_t = 42, titled: Bool = false) -> Candidate {
@@ -253,16 +253,21 @@ struct OtherDesktopWindowCheckerTests {
         #expect(calls.all == [1, 2])
     }
 
-    @Test func neverHidesAWindowBecauseItsAppWasTooSlow() async {
+    @Test func neverHidesAWindowBecauseItsAppWasTooSlowAndTriesAgainAMinuteLater() async {
         let calls = Calls()
-        let checker = make(calls)
+        var now = ContinuousClock.now
+        let checker = make(calls, now: { now })
         checker.update(alive: [3: 42, 4: 42], toCheck: [helper(3), helper(4)])
         await checker.waitUntilIdle()
         #expect(checker.result(for: 3) == .unchecked)
         #expect(checker.result(for: 4) == .unchecked)
         checker.update(alive: [3: 42, 4: 42], toCheck: [helper(3), helper(4)])
         await checker.waitUntilIdle()
-        #expect(calls.all == [3, 4, 3, 4], "tried again on the next read")
+        #expect(calls.all == [3, 4], "not again right away")
+        now += OtherDesktopWindowChecker.retryAfter
+        checker.update(alive: [3: 42, 4: 42], toCheck: [helper(3), helper(4)])
+        await checker.waitUntilIdle()
+        #expect(calls.all == [3, 4, 3, 4], "a minute later")
     }
 
     @Test func aTitledWindowThatWasntFoundStaysShown() async {

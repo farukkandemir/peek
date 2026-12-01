@@ -91,18 +91,14 @@ final class SwitcherController {
         }
     }
 
-    /// Flipping tabs also shows the panel at once. The panel is sized on the next turn of the run loop,
-    /// once SwiftUI has laid out the new tab's windows.
+    /// Flipping tabs also shows the panel at once, resized and re-centered for the new tab.
     private func show(_ tab: DesktopTab) {
         guard isOpen else { return }
         model.show(tab)
-        let wasVisible = isPanelVisible
-        showPanel()
-        if wasVisible {
-            DispatchQueue.main.async { [weak self] in
-                guard let self, self.isPanelVisible else { return }
-                self.panel.present()
-            }
+        if isPanelVisible {
+            panel.present()
+        } else {
+            showPanel()
         }
     }
 
@@ -124,6 +120,8 @@ final class SwitcherController {
 
     private func close() {
         showTask?.cancel()
+        // A quick tap-and-release never showed the pictures: don't keep taking them.
+        if !isPanelVisible { thumbnails.cancel() }
         isOpen = false
         if isPanelVisible {
             panel.orderOut(nil)

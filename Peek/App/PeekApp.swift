@@ -40,10 +40,6 @@ final class AppServices: NSObject, NSApplicationDelegate {
     private lazy var focusTracker = FocusTracker { [weak self] id in
         self?.switcher.noteFocused(id)
     }
-    /// Step 8: only logs what the mouse is on; the Dock preview comes in step 9.
-    private lazy var dockWatcher = DockWatcher { hover in
-        Logger.dock.info("Dock hover: \(hover.map { String(describing: $0) } ?? "nothing", privacy: .public)")
-    }
     private lazy var keyboard = KeyboardTap(trigger: Self.switcherTrigger) { [weak self] action in
         self?.switcher.handle(action)
     }
@@ -82,7 +78,6 @@ final class AppServices: NSObject, NSApplicationDelegate {
                 try? await Task.sleep(for: .seconds(2))
             }
             focusTracker.start()
-            dockWatcher.start()
             readWindowsSoon()
         }
     }

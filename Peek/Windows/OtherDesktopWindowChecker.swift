@@ -24,7 +24,13 @@ final class OtherDesktopWindowChecker {
 
     typealias Lookup = @Sendable (pid_t, CGWindowID) -> LookupResult
 
+    /// An unclear answer is tried again only after this, so a window the search can't reach doesn't
+    /// keep an app busy for a second on every window list read.
+    static let retryAfter: Duration = .seconds(60)
+
     private var results: [CGWindowID: OtherDesktopCheck] = [:]
+    private var retryAt: [CGWindowID: ContinuousClock.Instant] = [:]
+    private let now: () -> ContinuousClock.Instant
     /// Which app each existing window belongs to, so an answer for a closed window whose number has
     /// been reused by another app isn't kept.
     private var alive: [CGWindowID: pid_t] = [:]
@@ -33,8 +39,12 @@ final class OtherDesktopWindowChecker {
     private var task: Task<Void, Never>?
     private let lookup: Lookup
 
-    init(lookup: @escaping Lookup = OtherDesktopWindowChecker.systemLookup) {
+    init(
+        lookup: @escaping Lookup = OtherDesktopWindowChecker.systemLookup,
+        now: @escaping () -> ContinuousClock.Instant = { .now }
+    ) {
         self.lookup = lookup
+        self.now = now
     }
 
     func result(for id: CGWindowID) -> OtherDesktopCheck {
@@ -47,9 +57,12 @@ final class OtherDesktopWindowChecker {
     func update(alive: [CGWindowID: pid_t], seen: [CGWindowID: String?] = [:], toCheck: [Candidate]) {
         self.alive = alive
         results = results.filter { alive[$0.key] != nil }
+        retryAt = retryAt.filter { alive[$0.key] != nil }
         for (id, subrole) in seen { results[id] = .found(subrole: subrole) }
         queue.removeAll { alive[$0.id] != $0.pid }
-        for window in toCheck where results[window.id] == nil && window != inFlight && !queue.contains(window) {
+        for window in toCheck
+        where results[window.id] == nil && window != inFlight && !queue.contains(window)
+            && retryAt[window.id].map({ now() >= $0 }) ?? true {
             queue.append(window)
         }
         checkNext()
@@ -70,7 +83,7 @@ final class OtherDesktopWindowChecker {
                 switch result {
                 case .found(let subrole): results[window.id] = .found(subrole: subrole)
                 case .notFound where !window.hasTitle: results[window.id] = .notAWindow
-                case .notFound, .unsure: break  // checked again on a later window list read
+                case .notFound, .unsure: retryAt[window.id] = now() + Self.retryAfter
                 }
             }
             inFlight = nil

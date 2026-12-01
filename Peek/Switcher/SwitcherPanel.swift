@@ -7,6 +7,9 @@ final class SwitcherPanel: NSPanel {
 
     init(model: SwitcherModel, thumbnails: ThumbnailStore, onSelectTab: @escaping (DesktopTab) -> Void) {
         hostingView = NSHostingView(rootView: SwitcherView(model: model, thumbnails: thumbnails, onSelectTab: onSelectTab))
+        // Only `present` sizes the panel. Left to itself, the content resizes the window from its corner as
+        // soon as a tab flip changes it, and the re-centering a moment later shows as a flash.
+        hostingView.sizingOptions = []
         super.init(
             contentRect: .zero,
             styleMask: [.borderless, .nonactivatingPanel],
@@ -30,13 +33,21 @@ final class SwitcherPanel: NSPanel {
     override var canBecomeMain: Bool { false }
 
     /// Sizes to the content and centers on the screen with the mouse (single monitor for now).
+    /// The size is measured straight from the current state, so a tab flip can resize the panel in the
+    /// same screen update that shows the new tab.
     func present() {
-        hostingView.layoutSubtreeIfNeeded()
-        let size = hostingView.fittingSize
+        let size = contentSize
         let screen = NSScreen.screens.first { $0.frame.contains(NSEvent.mouseLocation) } ?? NSScreen.main
         let visible = screen?.visibleFrame ?? .zero
         let origin = CGPoint(x: visible.midX - size.width / 2, y: visible.midY - size.height / 2)
-        setFrame(CGRect(origin: origin, size: size), display: true)
+        // No immediate redraw: the new size and the new content reach the screen together.
+        setFrame(CGRect(origin: origin, size: size), display: false)
         orderFrontRegardless()
+    }
+
+    /// What the content wants to be, laid out from the model as it is right now.
+    var contentSize: CGSize {
+        NSHostingController(rootView: hostingView.rootView)
+            .sizeThatFits(in: CGSize(width: CGFloat.greatestFiniteMagnitude, height: .greatestFiniteMagnitude))
     }
 }

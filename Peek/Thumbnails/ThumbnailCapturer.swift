@@ -13,8 +13,9 @@ protocol ThumbnailCapturer: Sendable {
 }
 
 nonisolated enum ThumbnailSize {
-    /// Largest picture we keep, in pixels: room for a compact thumbnail on a Retina screen.
-    static let maxPixels = CGSize(width: 640, height: 400)
+    /// Largest picture we keep, in pixels: the tile's picture area (160×110 pt) on a Retina screen.
+    /// Bigger only costs memory (~1 MB per window at 640×400 vs ~0.3 MB).
+    static let maxPixels = CGSize(width: 320, height: 220)
 
     /// Fits a window of `points` (at `scale` pixels per point) inside `maxPixels`, keeping its shape.
     static func pixels(forPoints points: CGSize, scale: CGFloat, max: CGSize = maxPixels) -> (width: Int, height: Int) {

@@ -95,7 +95,7 @@ struct WindowListDebugView: View {
 
     private func reload() {
         snapshot = source.snapshot()
-        thumbnails.refresh(snapshot)
+        thumbnails.refresh(snapshot, force: true)
     }
 }
 

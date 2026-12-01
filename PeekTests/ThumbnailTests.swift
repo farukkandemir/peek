@@ -49,6 +49,13 @@ private func window(_ id: CGWindowID) -> WindowInfo {
     WindowInfo(id: id, pid: 1, appName: "App", title: "", location: .desktops([1]))
 }
 
+/// A clock the test moves by hand, to make pictures old.
+@MainActor
+private final class TestClock {
+    var now = ContinuousClock.now
+    func age() { now += ThumbnailStore.freshFor }
+}
+
 private let desktops = [
     Desktop(id: 1, label: "Desktop 1", isCurrent: true),
     Desktop(id: 9, label: "Full Screen", isCurrent: false, isFullscreen: true),
@@ -78,10 +85,12 @@ struct ThumbnailStoreTests {
     }
 
     @Test func keepsTheOldPictureUntilTheNewOneArrives() async {
-        let store = ThumbnailStore(capturer: RecordingCapturer(delays: [.zero, .seconds(5)]))
+        let clock = TestClock()
+        let store = ThumbnailStore(capturer: RecordingCapturer(delays: [.zero, .seconds(5)]), now: { clock.now })
         let snapshot = WindowListSnapshot(desktops: desktops, windows: [window(1)])
         store.refresh(snapshot)
         await store.waitForRefresh()
+        clock.age()
 
         store.refresh(snapshot)
 
@@ -104,11 +113,13 @@ struct ThumbnailStoreTests {
     }
 
     @Test func aWindowWhoseCaptureFailsKeepsItsOldPicture() async {
-        let store = ThumbnailStore(capturer: RecordingCapturer(skipped: [[], [1]]))
+        let clock = TestClock()
+        let store = ThumbnailStore(capturer: RecordingCapturer(skipped: [[], [1]]), now: { clock.now })
         let snapshot = WindowListSnapshot(desktops: desktops, windows: [window(1), window(2)])
         store.refresh(snapshot)
         await store.waitForRefresh()
         let first = store.images[1]
+        clock.age()
 
         store.refresh(snapshot)
         await store.waitForRefresh()
@@ -118,15 +129,89 @@ struct ThumbnailStoreTests {
     }
 
     @Test func capturesWindowsWithoutAPictureFirstThenTheRestInListOrder() async {
+        let clock = TestClock()
         let capturer = RecordingCapturer()
-        let store = ThumbnailStore(capturer: capturer)
+        let store = ThumbnailStore(capturer: capturer, now: { clock.now })
         store.refresh(WindowListSnapshot(desktops: desktops, windows: [window(1), window(2)]))
         await store.waitForRefresh()
+        clock.age()
 
         store.refresh(WindowListSnapshot(desktops: desktops, windows: [window(1), window(3), window(2), window(4)]))
         await store.waitForRefresh()
 
         #expect(capturer.requests.withLock { $0 } == [[1, 2], [3, 4, 1, 2]])
+    }
+
+    @Test func doesNotRetakeAPictureTakenInTheLastFewSeconds() async {
+        let clock = TestClock()
+        let capturer = RecordingCapturer()
+        let store = ThumbnailStore(capturer: capturer, now: { clock.now })
+        store.refresh(WindowListSnapshot(desktops: desktops, windows: [window(1)]))
+        await store.waitForRefresh()
+
+        clock.now += .seconds(4)
+        store.refresh(WindowListSnapshot(desktops: desktops, windows: [window(1), window(2)]))
+        await store.waitForRefresh()
+        #expect(capturer.requests.withLock { $0 } == [[1], [2]], "1 is fresh; only the new window is taken")
+
+        store.refresh(WindowListSnapshot(desktops: desktops, windows: [window(1), window(2)]))
+        #expect(!store.isRefreshing, "nothing to take")
+
+        clock.now += .seconds(1)
+        store.refresh(WindowListSnapshot(desktops: desktops, windows: [window(1), window(2)]))
+        await store.waitForRefresh()
+        #expect(capturer.requests.withLock { $0 }.last == [1], "1 is now 5 s old")
+    }
+
+    @Test func aWindowWhoseCaptureFailedIsNotRetriedForAFewSeconds() async {
+        let clock = TestClock()
+        let capturer = RecordingCapturer(skipped: [[2]])
+        let store = ThumbnailStore(capturer: capturer, now: { clock.now })
+        let snapshot = WindowListSnapshot(desktops: desktops, windows: [window(1), window(2)])
+        store.refresh(snapshot)
+        await store.waitForRefresh()
+        store.refresh(snapshot)
+        await store.waitForRefresh()
+        #expect(capturer.requests.withLock { $0 } == [[1, 2]], "2 failed a moment ago")
+        clock.age()
+        store.refresh(snapshot)
+        await store.waitForRefresh()
+        #expect(capturer.requests.withLock { $0 }.last == [2, 1], "tried again later, first as it has no picture")
+    }
+
+    @Test func aCancelledRefreshTakesWhatItMissedNextTime() async {
+        let capturer = RecordingCapturer(delays: [.seconds(5), .zero])
+        let store = ThumbnailStore(capturer: capturer)
+        let snapshot = WindowListSnapshot(desktops: desktops, windows: [window(1)])
+        store.refresh(snapshot)
+        await Task.yield()
+        store.cancel()
+        #expect(!store.isRefreshing)
+        store.refresh(snapshot)
+        await store.waitForRefresh()
+        #expect(store.images[1] != nil)
+    }
+
+    @Test func aClosedWindowWhoseNumberComesBackGetsANewPicture() async {
+        let capturer = RecordingCapturer()
+        let store = ThumbnailStore(capturer: capturer)
+        store.refresh(WindowListSnapshot(desktops: desktops, windows: [window(1)]))
+        await store.waitForRefresh()
+        store.refresh(WindowListSnapshot(desktops: desktops, windows: []))
+        store.refresh(WindowListSnapshot(desktops: desktops, windows: [window(1)]))
+        await store.waitForRefresh()
+        #expect(capturer.requests.withLock { $0 } == [[1], [1]])
+    }
+
+    @Test func forceRetakesFreshPictures() async {
+        let capturer = RecordingCapturer()
+        let store = ThumbnailStore(capturer: capturer)
+        let snapshot = WindowListSnapshot(desktops: desktops, windows: [window(1)])
+        store.refresh(snapshot)
+        await store.waitForRefresh()
+        store.refresh(snapshot, force: true)
+        await store.waitForRefresh()
+        #expect(capturer.requests.withLock { $0 } == [[1], [1]])
     }
 }
 
@@ -134,14 +219,14 @@ struct ThumbnailStoreTests {
 struct ThumbnailSizeTests {
     @Test func shrinksABigWindowToFitAndKeepsItsShape() {
         let size = ThumbnailSize.pixels(forPoints: CGSize(width: 1600, height: 1000), scale: 2)
-        #expect(size.width == 640)
-        #expect(size.height == 400)
+        #expect(size.width == 320)
+        #expect(size.height == 200)
     }
 
     @Test func limitsByWhicheverSideIsTooLong() {
         let tall = ThumbnailSize.pixels(forPoints: CGSize(width: 400, height: 1600), scale: 2)
-        #expect(tall.width == 100)
-        #expect(tall.height == 400)
+        #expect(tall.width == 55)
+        #expect(tall.height == 220)
     }
 
     @Test func neverEnlargesASmallWindow() {

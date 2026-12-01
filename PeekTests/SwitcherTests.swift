@@ -226,6 +226,27 @@ struct SwitcherControllerTests {
     // The fake list: 101 on Desktop 1 (current), 102 on Desktop 2, 103 minimized, 104 full screen.
     // This Desktop shows 101 and 103. A quick tap picks from every desktop.
 
+    @Test func aQuickTapStopsTakingPicturesNoOneWillSee() async {
+        let thumbnails = ThumbnailStore(capturer: FakeThumbnailCapturer(skipped: []))
+        let controller = SwitcherController(source: FakeWindowSource(), thumbnails: thumbnails, focuser: FakeWindowFocuser(frontmost: 101))
+        controller.handle(.open(backwards: false))
+        #expect(thumbnails.isRefreshing)
+        controller.handle(.commit)
+        #expect(!thumbnails.isRefreshing)
+    }
+
+    @Test func thePanelMeasuresTheNewTabRightAwaySoItResizesInOneStep() {
+        let model = SwitcherModel()
+        let panel = SwitcherPanel(model: model, thumbnails: ThumbnailStore(capturer: FakeThumbnailCapturer(skipped: []))) { _ in }
+        let windows = (1...4).map { WindowInfo(id: CGWindowID($0), pid: 1, appName: "App", title: "", location: .desktops([1])) }
+        model.start(with: windows, thisDesktop: Array(windows.prefix(1)), backwards: false, currentWindowID: nil)
+        let thisDesktop = panel.contentSize
+        model.show(.allDesktops)
+        let allDesktops = panel.contentSize
+        #expect(allDesktops.width > thisDesktop.width, "measured from the model at once, not on the next screen update")
+        #expect(allDesktops.width < 5_000 && allDesktops.height < 5_000)
+    }
+
     @Test func aQuickTapSwitchesToThePreviousWindowWithoutShowingThePanel() async {
         let (controller, focuser) = makeController()
         controller.handle(.open(backwards: false))
