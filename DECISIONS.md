@@ -11,6 +11,7 @@ Answers to questions SPEC.md doesn't cover. SPEC.md stays the source for *what* 
 - **Switching desktop tabs:** while holding Cmd, press **`** (key above Tab) to flip between This Desktop and All Desktops. Clicking a tab also works.
 - **Shortcut (2026-11-30):** the switcher stays on **Option+Tab** (Option+Shift+Tab backwards, Option+` for tabs); Apple's Cmd+Tab is left alone. SPEC.md's "replaces Cmd+Tab" is deferred: step 7 moved to Later, to revisit after using Peek day to day. Where this file says Cmd below, read Option.
 - **Desktop tabs (2026-11-29):** every open starts on This Desktop. A minimized window belongs to the desktop Peek last saw it on (Peek notes a window's desktop when it gets focus and when the switcher opens); if Peek never saw it, it shows under This Desktop. A quick tap-and-release (no panel) still flips to the previous window on *any* desktop.
+- **Dock previews (2026-11-30):** moved to SPEC.md's "v2 (maybe)". Step 9 was nearly done (all tests passing, not yet checked on the real Dock); it is saved as one commit on branch `wip/dock-preview`, with its decisions, checklist and notes (auto-hide Dock hold, Windows-style fade/glide, early pictures) in that branch's DECISIONS.md. Picking it up again: merge that branch, then finish its real-Dock check. The Dock hover detection from step 8 stays in main (log only).
 - **Which windows show:** normal windows, minimized windows, windows of hidden apps, and fullscreen apps. Apps with no open windows are skipped.
 - **Monitors:** single monitor only for now.
 - **Dock previews:** appear after the mouse rests on a Dock icon for 0.3 s. Apps with no open windows show no preview.
@@ -35,7 +36,7 @@ Each step must run and be tested before moving on.
 6. [x] This Desktop / All Desktops tabs.
 7. [—] Move to Cmd+Tab: moved to Later (2026-11-30); the switcher stays on Option+Tab.
 8. [x] Dock hover detection (log only); survives `killall Dock`.
-9. [ ] Dock preview popup with click-to-switch.
+9. [—] Dock preview popup: moved to v2 (maybe) (2026-11-30); work saved on branch `wip/dock-preview`.
 10. [ ] Polish: compact look, speed, edge cases. Add the "Launch at login" preference.
 
 ## Manual checklists

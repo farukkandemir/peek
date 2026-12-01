@@ -14,13 +14,10 @@ Windows-style window switching for macOS.
 - Two tabs at the top of the switcher: **This Desktop | All Desktops**.
 - Opens on **This Desktop** by default.
 
-### 3. Dock previews
-- Hovering an app in the Dock shows previews of its windows, like the Windows taskbar.
-- Clicking a preview switches to that window.
-
 ### Look & feel
 - Small icons, clean and compact.
 - Smooth and fast.
 
 ## v2 (maybe)
+- Dock previews: hovering an app in the Dock shows previews of its windows, like the Windows taskbar; clicking a preview switches to that window. (Moved here 2026-11-30; work in progress saved on branch `wip/dock-preview`.)
 - Drag a window thumbnail onto another desktop to move it there, but only if we can make it smooth.
