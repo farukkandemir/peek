@@ -6,16 +6,35 @@ struct SwitcherView: View {
     static let itemWidth: CGFloat = 176
     static let thumbnailHeight: CGFloat = 110
     static let maxColumns = 6
+    /// A tile: padding, picture, gap, title row, padding.
+    static let itemHeight: CGFloat = 8 + thumbnailHeight + 6 + titleHeight + 8
+    static let titleHeight: CGFloat = 16
+    static let spacing: CGFloat = 8
+    /// The panel's tab bar, gaps, padding, and a margin from the screen's edges.
+    static let chromeHeight: CGFloat = 100
 
     let model: SwitcherModel
     let thumbnails: ThumbnailStore
+    /// The screen's usable height: with more rows than fit, the windows scroll.
+    var availableHeight: CGFloat
     let onSelectTab: (DesktopTab) -> Void
+    /// The window scrolled into view; follows the highlight, and the mouse wheel can move it.
+    @State private var scrolledTo: CGWindowID?
+
+    /// How many rows of tiles fit on a screen this tall (at least one).
+    static func maxRows(availableHeight: CGFloat) -> Int {
+        max(1, Int((availableHeight - chromeHeight + spacing) / (itemHeight + spacing)))
+    }
+
+    static func gridHeight(rows: Int) -> CGFloat {
+        CGFloat(rows) * itemHeight + CGFloat(max(0, rows - 1)) * spacing
+    }
 
     var body: some View {
-        let columns = Array(
-            repeating: GridItem(.fixed(Self.itemWidth), spacing: 8),
-            count: max(1, min(model.windows.count, Self.maxColumns))
-        )
+        let columnCount = max(1, min(model.windows.count, Self.maxColumns))
+        let columns = Array(repeating: GridItem(.fixed(Self.itemWidth), spacing: Self.spacing), count: columnCount)
+        let rows = (model.windows.count + columnCount - 1) / columnCount
+        let maxRows = Self.maxRows(availableHeight: availableHeight)
         VStack(spacing: 10) {
             DesktopTabBar(selected: model.tab, onSelect: onSelectTab)
             if model.windows.isEmpty {
@@ -24,7 +43,7 @@ struct SwitcherView: View {
                     .padding(.horizontal, 24)
                     .padding(.bottom, 12)
             } else {
-                LazyVGrid(columns: columns, spacing: 8) {
+                let grid = LazyVGrid(columns: columns, spacing: Self.spacing) {
                     ForEach(Array(model.windows.enumerated()), id: \.element.id) { index, window in
                         SwitcherItem(
                             window: window,
@@ -32,6 +51,16 @@ struct SwitcherView: View {
                             isSelected: index == model.selectedIndex
                         )
                     }
+                }
+                if rows > maxRows {
+                    // Too many windows for the screen: scroll, keeping the highlighted one in view.
+                    ScrollView(.vertical) { grid.scrollTargetLayout() }
+                        .scrollPosition(id: $scrolledTo, anchor: .center)
+                        .onChange(of: model.selectedWindow?.id, initial: true) { _, id in scrolledTo = id }
+                        .frame(height: Self.gridHeight(rows: maxRows))
+                        .accessibilityIdentifier("switcher.scroll")
+                } else {
+                    grid
                 }
             }
         }
@@ -77,7 +106,7 @@ private struct DesktopTabBar: View {
     }
 }
 
-private struct SwitcherItem: View {
+struct SwitcherItem: View {
     let window: WindowInfo
     let image: CGImage?
     let isSelected: Bool
@@ -107,7 +136,7 @@ private struct SwitcherItem: View {
                     .lineLimit(1)
                     .truncationMode(.tail)
             }
-            .frame(width: SwitcherView.itemWidth - 16)
+            .frame(width: SwitcherView.itemWidth - 16, height: SwitcherView.titleHeight)
         }
         .padding(8)
         .background {

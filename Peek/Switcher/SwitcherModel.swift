@@ -10,6 +10,9 @@ final class SwitcherModel {
     private var thisDesktopWindows: [WindowInfo] = []
     private var currentWindowID: CGWindowID?
 
+    /// Every window in the session, on both tabs.
+    var allWindowIDs: Set<CGWindowID> { Set(allWindows.map(\.id)) }
+
     var windows: [WindowInfo] {
         tab == .thisDesktop ? thisDesktopWindows : allWindows
     }
@@ -56,6 +59,19 @@ final class SwitcherModel {
     func movePrevious() {
         guard !windows.isEmpty else { return }
         selectedIndex = (selectedIndex - 1 + windows.count) % windows.count
+    }
+
+    /// Drops windows that closed while the switcher is open. The highlight stays on the same window,
+    /// or, if that one closed, on the window that took its place.
+    func remove(_ closed: Set<CGWindowID>) {
+        guard !closed.isEmpty else { return }
+        // Windows staying before the highlight: the highlighted window's new place, or, if it closed,
+        // the place of the window after it.
+        let staying = windows.prefix(selectedIndex).filter { !closed.contains($0.id) }.count
+        allWindows.removeAll { closed.contains($0.id) }
+        thisDesktopWindows.removeAll { closed.contains($0.id) }
+        if let quick = quickSwitchWindow, closed.contains(quick.id) { quickSwitchWindow = nil }
+        selectedIndex = min(staying, max(0, windows.count - 1))
     }
 
     func clear() {

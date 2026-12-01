@@ -1,5 +1,7 @@
+import AppKit
 import CoreGraphics
 import Foundation
+import SwiftUI
 import Testing
 @testable import Peek
 
@@ -193,6 +195,84 @@ struct SwitcherModelTests {
 }
 
 @MainActor
+struct SwitcherModelRemoveTests {
+    private func started(_ ids: [CGWindowID], selecting index: Int) -> SwitcherModel {
+        let model = SwitcherModel()
+        let windows = ids.map(window)
+        model.start(with: windows, thisDesktop: windows, backwards: false, currentWindowID: nil)
+        for _ in 0..<index { model.moveNext() }
+        return model
+    }
+
+    @Test func aClosedWindowLeavesAndTheHighlightStaysOnItsWindow() {
+        let model = started([1, 2, 3], selecting: 2)
+        model.remove([1])
+        #expect(model.windows.map(\.id) == [2, 3])
+        #expect(model.selectedWindow?.id == 3)
+    }
+
+    @Test func closingTheHighlightedWindowMovesTheHighlightToTheNextOne() {
+        let model = started([1, 2, 3], selecting: 1)
+        model.remove([2])
+        #expect(model.selectedWindow?.id == 3)
+        model.remove([3])
+        #expect(model.selectedWindow?.id == 1, "the last one closed: the new last one")
+        model.remove([1])
+        #expect(model.windows.isEmpty)
+        #expect(model.selectedWindow == nil)
+    }
+
+    @Test func whenSeveralCloseAtOnceTheHighlightGoesToTheWindowAfterIt() {
+        let model = started([1, 2, 3, 4, 5], selecting: 2)
+        model.remove([1, 3])
+        #expect(model.windows.map(\.id) == [2, 4, 5])
+        #expect(model.selectedWindow?.id == 4)
+    }
+
+    @Test func aWindowClosingOnTheOtherTabIsGoneWhenYouFlipToIt() {
+        let model = SwitcherModel()
+        let all = [1, 2, 3].map(window)
+        model.start(with: all, thisDesktop: [all[0]], backwards: false, currentWindowID: nil)
+        model.remove([2])
+        model.show(.allDesktops)
+        #expect(model.windows.map(\.id) == [1, 3])
+        #expect(model.selectedWindow?.id == 1)
+    }
+
+    @Test func aClosedQuickSwitchWindowIsForgotten() {
+        let model = started([1, 2], selecting: 0)
+        #expect(model.quickSwitchWindow?.id == 1)
+        model.remove([1])
+        #expect(model.quickSwitchWindow == nil)
+    }
+}
+
+@MainActor
+struct SwitcherLayoutTests {
+    @Test func countsTheRowsThatFitOnTheScreen() {
+        #expect(SwitcherView.maxRows(availableHeight: 949) == 5)
+        #expect(SwitcherView.maxRows(availableHeight: 300) == 1)
+        #expect(SwitcherView.maxRows(availableHeight: 50) == 1, "always at least one")
+    }
+
+    @Test func theTileIsAsTallAsTheLayoutAssumes() {
+        let tile = SwitcherItem(window: WindowInfo(id: 1, pid: 1, appName: "App", title: "A long title for a window", location: .desktops([1])), image: nil, isSelected: false)
+        let size = NSHostingController(rootView: tile).sizeThatFits(in: CGSize(width: 1000, height: 1000))
+        #expect(size.height == SwitcherView.itemHeight)
+    }
+
+    @Test func tooManyWindowsScrollInsteadOfRunningOffTheScreen() {
+        let model = SwitcherModel()
+        let panel = SwitcherPanel(model: model, thumbnails: ThumbnailStore(capturer: FakeThumbnailCapturer(skipped: []))) { _ in }
+        let windows = (1...60).map { window(CGWindowID($0)) }
+        model.start(with: windows, thisDesktop: windows, backwards: false, currentWindowID: nil)
+        let screen = NSScreen.screens.first?.visibleFrame.height ?? 800
+        #expect(panel.contentSize.height <= screen)
+        #expect(panel.contentSize.height > SwitcherView.itemHeight)
+    }
+}
+
+@MainActor
 struct RecentWindowsTests {
     @Test func putsRecentlyFocusedWindowsFirstNewestFirst() {
         var recent = RecentWindows()
@@ -225,6 +305,58 @@ struct SwitcherControllerTests {
 
     // The fake list: 101 on Desktop 1 (current), 102 on Desktop 2, 103 minimized, 104 full screen.
     // This Desktop shows 101 and 103. A quick tap picks from every desktop.
+
+    /// The fake list, where windows can be closed.
+    private final class ClosingSource: WindowSource {
+        var closed: Set<CGWindowID> = []
+        func snapshot() -> WindowListSnapshot { FakeWindowSource().snapshot() }
+        func existingWindowIDs() -> Set<CGWindowID> { FakeWindowSource().existingWindowIDs().subtracting(closed) }
+    }
+
+    @Test func pickingAWindowThatJustClosedGoesToItsApp() {
+        let source = ClosingSource()
+        let focuser = FakeWindowFocuser(frontmost: 101)
+        let controller = SwitcherController(source: source, thumbnails: ThumbnailStore(capturer: FakeThumbnailCapturer(skipped: [])), focuser: focuser)
+        controller.handle(.open(backwards: false))
+        let target = controller.model.quickSwitchWindow!
+        source.closed = [target.id]
+        controller.handle(.commit)
+        #expect(focuser.focused.isEmpty)
+        #expect(focuser.focusedApps == [target.pid])
+    }
+
+    @Test func theCheckDropsClosedWindowsFromTheOpenPanel() {
+        let source = ClosingSource()
+        let controller = SwitcherController(source: source, thumbnails: ThumbnailStore(capturer: FakeThumbnailCapturer(skipped: [])), focuser: FakeWindowFocuser(frontmost: 101))
+        controller.handle(.open(backwards: false))
+        controller.handle(.toggleTab)
+        source.closed = [102]
+        controller.removeClosedWindows()
+        #expect(!controller.model.windows.map(\.id).contains(102))
+        controller.handle(.cancel)
+    }
+
+    @Test func aWindowThatClosedJustBeforeThePanelShowsIsNotOnIt() {
+        let source = ClosingSource()
+        let controller = SwitcherController(source: source, thumbnails: ThumbnailStore(capturer: FakeThumbnailCapturer(skipped: [])), focuser: FakeWindowFocuser(frontmost: 101))
+        controller.handle(.open(backwards: false))
+        source.closed = [102]
+        controller.handle(.toggleTab)  // shows the panel
+        #expect(!controller.model.windows.map(\.id).contains(102))
+        controller.handle(.cancel)
+    }
+
+    @Test func windowsThatCloseWhileThePanelIsUpLeaveIt() async {
+        let source = ClosingSource()
+        let controller = SwitcherController(source: source, thumbnails: ThumbnailStore(capturer: FakeThumbnailCapturer(skipped: [])), focuser: FakeWindowFocuser(frontmost: 101))
+        controller.handle(.open(backwards: false))
+        controller.handle(.toggleTab)
+        let before = controller.model.windows.map(\.id)
+        source.closed = [before[0]]
+        try? await Task.sleep(for: SwitcherController.closedWindowCheckInterval * 3)
+        #expect(controller.model.windows.map(\.id) == Array(before.dropFirst()))
+        controller.handle(.cancel)
+    }
 
     @Test func aQuickTapStopsTakingPicturesNoOneWillSee() async {
         let thumbnails = ThumbnailStore(capturer: FakeThumbnailCapturer(skipped: []))

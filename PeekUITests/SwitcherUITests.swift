@@ -9,11 +9,12 @@ final class SwitcherUITests: XCTestCase {
     }
 
     @MainActor
-    private func launch() {
+    private func launch(extraWindows: Int = 0) {
         app = XCUIApplication()
         app.launchArguments = [
             "-PeekFakePermissions", "accessibility,screenRecording",
             "-PeekFakeWindowList", "YES",
+            "-PeekFakeExtraWindows", "\(extraWindows)",
         ]
         app.launch()
         XCTAssertTrue(app.statusItems.firstMatch.waitForExistence(timeout: 5))
@@ -91,6 +92,44 @@ final class SwitcherUITests: XCTestCase {
             app.typeKey(XCUIKeyboardKey.tab, modifierFlags: [.option, .shift])
             XCTAssertTrue(panel.waitForExistence(timeout: 2))
             XCTAssertEqual(selected(), [103])
+        }
+    }
+
+    @MainActor
+    func testTooManyWindowsScrollAndTheHighlightStaysInView() {
+        launch(extraWindows: 40)
+
+        XCUIElement.perform(withKeyModifiers: [.option, .shift]) {
+            // Backwards starts on the last window, at the bottom of the list.
+            app.typeKey(XCUIKeyboardKey.tab, modifierFlags: [.option, .shift])
+            XCTAssertTrue(panel.waitForExistence(timeout: 2))
+            XCTAssertTrue(app.descendants(matching: .any)["switcher.scroll"].exists)
+            let display = XCUIScreen.main.screenshot().image.size
+            XCTAssertLessThanOrEqual(panel.frame.height, display.height, "fits on the screen")
+            let highlighted = app.descendants(matching: .any)
+                .matching(NSPredicate(format: "identifier BEGINSWITH 'switcher.item.' AND selected == true")).firstMatch
+            XCTAssertTrue(highlighted.waitForExistence(timeout: 2))
+            XCTAssertTrue(highlighted.isHittable, "scrolled into view")
+            let last = highlighted.identifier
+
+            // Option+Tab from the last window wraps to the first, at the top.
+            app.typeKey(XCUIKeyboardKey.tab, modifierFlags: [.option])
+            let wrapped = app.descendants(matching: .any)
+                .matching(NSPredicate(format: "identifier BEGINSWITH 'switcher.item.' AND selected == true")).firstMatch
+            XCTAssertTrue(wrapped.waitForExistence(timeout: 2))
+            XCTAssertNotEqual(wrapped.identifier, last)
+            XCTAssertTrue(wrapped.isHittable, "scrolled back to the top")
+        }
+    }
+
+    @MainActor
+    func testAFewWindowsDontScroll() {
+        launch()
+
+        XCUIElement.perform(withKeyModifiers: [.option]) {
+            app.typeKey(XCUIKeyboardKey.tab, modifierFlags: [.option])
+            XCTAssertTrue(panel.waitForExistence(timeout: 2))
+            XCTAssertFalse(app.descendants(matching: .any)["switcher.scroll"].exists)
         }
     }
 

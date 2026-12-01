@@ -13,6 +13,7 @@ Answers to questions SPEC.md doesn't cover. SPEC.md stays the source for *what* 
 - **Desktop tabs (2026-11-29):** every open starts on This Desktop. A minimized window belongs to the desktop Peek last saw it on (Peek notes a window's desktop when it gets focus and when the switcher opens); if Peek never saw it, it shows under This Desktop. A quick tap-and-release (no panel) still flips to the previous window on *any* desktop.
 - **Dock previews (2026-11-30):** moved to SPEC.md's "v2 (maybe)". Step 9 was nearly done (all tests passing, not yet checked on the real Dock); it is saved as one commit on branch `wip/dock-preview`, with its decisions, checklist and notes (auto-hide Dock hold, Windows-style fade/glide, early pictures) in that branch's DECISIONS.md. Picking it up again: merge that branch, then finish its real-Dock check. The Dock hover detection from step 8 stays in main's code (`Peek/Dock/`) but isn't started (2026-11-30, step 10a): it only logged, and cost idle work (a Dock check every 2 s, a wake-up on every Dock hover). Dock previews would start it again.
 - **Pictures (2026-11-30):** a window isn't recaptured if it was tried less than 5 s ago (also when that capture failed), so a quick second Option+Tab reuses its pictures. A quick tap-and-release stops taking pictures, since no one sees them. Pictures are kept at most 320×220 pixels, the tile's size on a Retina screen (was 640×400: ~1 MB per window, now ~0.3 MB). The debug window's Cmd+R always retakes.
+- **Step 10b scope (2026-11-30):** opening speed is fine (window list 4–11 ms, drawing 2–3 ms, plus the deliberate 0.1 s); no speed work. Edge cases: (1) too many windows for the screen: tiles keep their size, the panel stops at the screen's height and scrolls, keeping the highlighted window in view; (2) a window closing while the switcher is open: while the panel is up, Peek checks every 0.5 s and drops closed windows' tiles; picking a window that closed since then brings its app forward instead (nothing if the app quit). Known gap: a few apps (e.g. Messages, Music) only hide a window when you close it, so the window server still lists it and its tile stays until the next open (the next open's list is right).
 - **Which windows show:** normal windows, minimized windows, windows of hidden apps, and fullscreen apps. Apps with no open windows are skipped.
 - **Monitors:** single monitor only for now.
 - **Dock previews:** appear after the mouse rests on a Dock icon for 0.3 s. Apps with no open windows show no preview.
@@ -23,6 +24,7 @@ Answers to questions SPEC.md doesn't cover. SPEC.md stays the source for *what* 
 
 - Size options (thumbnail size etc.) and other look-and-feel settings, like AltTab/DockDoor offer.
 - Move to Cmd+Tab (was build step 7): turn off Apple's; restore it on quit and after a crash. Only if Option+Tab stops feeling right.
+- Closing a window in apps that only hide it (Messages, Music): drop its tile while the switcher is open too (step 10b only notices windows that are really destroyed).
 - Speed pass: make opening and moving even faster than it is at step 4 (measure first, e.g. time from Tab to panel on screen).
 
 ## Build plan
@@ -40,8 +42,8 @@ Each step must run and be tested before moving on.
 9. [—] Dock preview popup: moved to v2 (maybe) (2026-11-30); work saved on branch `wip/dock-preview`.
 10. [ ] Polish, split into parts (2026-11-30), each with the full Definition of done:
     - [x] 10a. Resources: CPU, memory, leaks.
-    - [ ] 10b. "Launch at login" preference.
-    - [ ] 10c. Speed and edge cases. (The look is fine as is; no compact-look work unless something comes up.)
+    - [x] 10b. Speed and edge cases. (The look is fine as is; no compact-look work unless something comes up.)
+    - [ ] 10c. "Launch at login" preference (last, 2026-11-30).
 
 ## Manual checklists
 
@@ -55,6 +57,16 @@ Each step must run and be tested before moving on.
 6. Pictures still look sharp (they are smaller now).
 7. Many quick Option+Tab taps in a row: no slowdown, flips still work.
 8. The Dock watcher is off: `/usr/bin/log stream --predicate 'subsystem == "com.farukkandemir.Peek" AND category == "dock"'` prints nothing while hovering the Dock.
+
+### Step 10b — edge cases
+
+1. Open 35+ windows (e.g. Finder windows: Cmd+N many times), Option+Tab → All Desktops: the panel fits on the screen and scrolls; the highlighted window is always visible while tapping Tab through all of them, also past the end (wrap to the top) and with Option+Shift+Tab.
+2. With few windows, the panel looks exactly as before (no scroll area).
+3. Hold Option+Tab with the panel open, close a window with the mouse… (or quit an app from the Dock with right-click → Quit): within half a second its tile disappears and the panel resizes, centered.
+4. Close the highlighted window's app while the panel is open, release Option: nothing odd happens (no error, no stuck panel).
+5. Option+Tab works normally afterwards.
+6. With 35+ windows: scroll the panel with the mouse wheel, then tap Tab: the highlight comes back into view.
+7. Change the screen resolution (or move the Dock) and open the switcher with many windows: it still fits.
 
 ### Fix — helper windows from other desktops (2026-11-30)
 

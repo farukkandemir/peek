@@ -3,6 +3,8 @@ import ApplicationServices
 
 protocol WindowFocusing {
     func focus(_ window: WindowInfo)
+    /// Brings an app forward (its own front window), if it is still running.
+    func focusApp(_ pid: pid_t)
     /// The window that has focus in the app in front, if Accessibility can tell.
     func frontmostWindowID() -> CGWindowID?
 }
@@ -44,6 +46,16 @@ struct SystemWindowFocuser: WindowFocusing {
 
     func focus(_ window: WindowInfo) {
         Self.queue.async { Self.bringForward(window) }
+    }
+
+    func focusApp(_ pid: pid_t) {
+        Self.queue.async {
+            guard let app = NSRunningApplication(processIdentifier: pid), !app.isTerminated else { return }
+            if app.isHidden { app.unhide() }
+            let axApp = AXUIElementCreateApplication(pid)
+            AXUIElementSetMessagingTimeout(axApp, 0.25)
+            Self.makeFrontmost(axApp)
+        }
     }
 
     func frontmostWindowID() -> CGWindowID? {
@@ -104,6 +116,7 @@ struct SystemWindowFocuser: WindowFocusing {
 /// Remembers what it was asked to focus; used with the fake window list.
 final class FakeWindowFocuser: WindowFocusing {
     private(set) var focused: [CGWindowID] = []
+    private(set) var focusedApps: [pid_t] = []
     var frontmost: CGWindowID?
     /// False imitates a slow switch: macOS still reports the old front window afterwards.
     private let switchesInstantly: Bool
@@ -117,6 +130,10 @@ final class FakeWindowFocuser: WindowFocusing {
     func focus(_ window: WindowInfo) {
         focused.append(window.id)
         if switchesInstantly { frontmost = window.id }
+    }
+
+    func focusApp(_ pid: pid_t) {
+        focusedApps.append(pid)
     }
 
     func frontmostWindowID() -> CGWindowID? {

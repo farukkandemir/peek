@@ -6,7 +6,10 @@ final class SwitcherPanel: NSPanel {
     private let hostingView: NSHostingView<SwitcherView>
 
     init(model: SwitcherModel, thumbnails: ThumbnailStore, onSelectTab: @escaping (DesktopTab) -> Void) {
-        hostingView = NSHostingView(rootView: SwitcherView(model: model, thumbnails: thumbnails, onSelectTab: onSelectTab))
+        hostingView = NSHostingView(rootView: SwitcherView(
+            model: model, thumbnails: thumbnails,
+            availableHeight: NSScreen.screens.first?.visibleFrame.height ?? 800, onSelectTab: onSelectTab
+        ))
         // Only `present` sizes the panel. Left to itself, the content resizes the window from its corner as
         // soon as a tab flip changes it, and the re-centering a moment later shows as a flash.
         hostingView.sizingOptions = []
@@ -36,9 +39,13 @@ final class SwitcherPanel: NSPanel {
     /// The size is measured straight from the current state, so a tab flip can resize the panel in the
     /// same screen update that shows the new tab.
     func present() {
-        let size = contentSize
         let screen = NSScreen.screens.first { $0.frame.contains(NSEvent.mouseLocation) } ?? NSScreen.main
         let visible = screen?.visibleFrame ?? .zero
+        // The usable height changes with the resolution or the Dock; keep the scroll limit current.
+        if visible.height > 0, hostingView.rootView.availableHeight != visible.height {
+            hostingView.rootView.availableHeight = visible.height
+        }
+        let size = contentSize
         let origin = CGPoint(x: visible.midX - size.width / 2, y: visible.midY - size.height / 2)
         // No immediate redraw: the new size and the new content reach the screen together.
         setFrame(CGRect(origin: origin, size: size), display: false)

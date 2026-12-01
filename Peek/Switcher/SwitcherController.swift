@@ -7,12 +7,15 @@ final class SwitcherController {
     /// How long a switch Peek just made counts as the front window, while macOS is still catching up
     /// (switching runs in the background and can take ~0.4 s for a minimized window).
     static let pendingSwitchWindow: Duration = .seconds(1)
+    /// How often the open panel checks for windows that closed (only while it is on screen).
+    static let closedWindowCheckInterval: Duration = .milliseconds(500)
 
     let model = SwitcherModel()
     private let source: WindowSource
     private let thumbnails: ThumbnailStore
     private let focuser: WindowFocusing
     private let desktopsOfWindow: (CGWindowID) -> [CGSSpaceID]
+    private var closedWindowTask: Task<Void, Never>?
     private lazy var panel = SwitcherPanel(model: model, thumbnails: thumbnails) { [weak self] tab in
         self?.show(tab)
     }
@@ -62,11 +65,15 @@ final class SwitcherController {
         case .commit:
             let target = isPanelVisible ? model.selectedWindow : model.quickSwitchWindow
             close()
-            if let target {
-                focuser.focus(target)
-                recent.noteFocused(target.id)
-                pendingSwitch = (target.id, ContinuousClock.now + Self.pendingSwitchWindow)
+            guard let target else { return }
+            // The window may have closed since the last check: then go to its app, if it's still running.
+            guard source.existingWindowIDs().contains(target.id) else {
+                focuser.focusApp(target.pid)
+                return
             }
+            focuser.focus(target)
+            recent.noteFocused(target.id)
+            pendingSwitch = (target.id, ContinuousClock.now + Self.pendingSwitchWindow)
         case .cancel:
             close()
         }
@@ -114,12 +121,35 @@ final class SwitcherController {
     private func showPanel() {
         guard isOpen, !isPanelVisible else { return }
         showTask?.cancel()
+        // Windows may have closed in the moment before the panel shows.
+        model.remove(model.allWindowIDs.subtracting(source.existingWindowIDs()))
         panel.present()
         isPanelVisible = true
+        watchForClosedWindows()
+    }
+
+    /// While the panel is up, drops tiles of windows that close (or whose app quits).
+    private func watchForClosedWindows() {
+        closedWindowTask?.cancel()
+        closedWindowTask = Task { [weak self] in
+            while !Task.isCancelled {
+                try? await Task.sleep(for: Self.closedWindowCheckInterval)
+                guard !Task.isCancelled, let self, self.isPanelVisible else { return }
+                self.removeClosedWindows()
+            }
+        }
+    }
+
+    func removeClosedWindows() {
+        let closed = model.allWindowIDs.subtracting(source.existingWindowIDs())
+        guard !closed.isEmpty else { return }
+        model.remove(closed)
+        panel.present()
     }
 
     private func close() {
         showTask?.cancel()
+        closedWindowTask?.cancel()
         // A quick tap-and-release never showed the pictures: don't keep taking them.
         if !isPanelVisible { thumbnails.cancel() }
         isOpen = false

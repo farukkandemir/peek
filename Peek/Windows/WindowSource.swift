@@ -3,6 +3,8 @@ import ApplicationServices
 
 protocol WindowSource {
     func snapshot() -> WindowListSnapshot
+    /// Every window that exists right now, of any kind. Cheap: no Accessibility, no desktops.
+    func existingWindowIDs() -> Set<CGWindowID>
 }
 
 struct SystemWindowSource: WindowSource {
@@ -53,6 +55,11 @@ struct SystemWindowSource: WindowSource {
                 .map { .init(pid: $0.pid, id: $0.id, hasTitle: !($0.windowServerTitle ?? "").isEmpty) }
         )
         return WindowListBuilder.build(raw: raw, desktops: desktops)
+    }
+
+    func existingWindowIDs() -> Set<CGWindowID> {
+        let list = CGWindowListCopyWindowInfo([.optionAll], kCGNullWindowID) as? [[String: Any]] ?? []
+        return Set(list.compactMap { ($0[kCGWindowNumber as String] as? NSNumber)?.uint32Value })
     }
 
     /// Accessibility lists an app's windows on the current desktop plus its minimized ones.
@@ -107,8 +114,19 @@ struct FakeWindowSource: WindowSource {
         }(),
     ]
 
+    /// Extra windows on Desktop 1 (ids 301, 302, …), for testing a switcher too full for the screen.
+    var extraWindows = 0
+
+    private var allRaw: [RawWindow] {
+        Self.raw + (0..<extraWindows).map { Self.window(CGWindowID(301 + $0), "Finder", title: "Folder \($0 + 1)", spaces: [1]) }
+    }
+
     func snapshot() -> WindowListSnapshot {
-        WindowListBuilder.build(raw: Self.raw, desktops: Self.desktops)
+        WindowListBuilder.build(raw: allRaw, desktops: Self.desktops)
+    }
+
+    func existingWindowIDs() -> Set<CGWindowID> {
+        Set(allRaw.map(\.id))
     }
 
     private static func window(
@@ -131,7 +149,7 @@ enum WindowSourceFactory {
     static func make(defaults: UserDefaults = .standard) -> WindowSource {
         #if DEBUG
         if defaults.bool(forKey: "PeekFakeWindowList") {
-            return FakeWindowSource()
+            return FakeWindowSource(extraWindows: defaults.integer(forKey: "PeekFakeExtraWindows"))
         }
         #endif
         return SystemWindowSource()
