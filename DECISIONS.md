@@ -34,7 +34,7 @@ Each step must run and be tested before moving on.
 5. [x] Reliable focusing: other desktops, minimized windows, multi-window apps.
 6. [x] This Desktop / All Desktops tabs.
 7. [—] Move to Cmd+Tab: moved to Later (2026-11-30); the switcher stays on Option+Tab.
-8. [ ] Dock hover detection (log only); survives `killall Dock`.
+8. [x] Dock hover detection (log only); survives `killall Dock`.
 9. [ ] Dock preview popup with click-to-switch.
 10. [ ] Polish: compact look, speed, edge cases. Add the "Launch at login" preference.
 
@@ -125,13 +125,28 @@ Hold Option the whole time.
 11. Quick Option+Tab still flips between your last two windows, also across desktops.
 12. After flipping tabs, the panel resizes to fit and stays centered; nothing is cut off.
 
+### Step 8 — Dock hover detection (log only)
+
+In Terminal, run this and leave it open (it prints what Peek sees):
+`/usr/bin/log stream --predicate 'subsystem == "com.farukkandemir.Peek" AND category == "dock"' --style compact --info`
+
+1. Move the mouse slowly across the Dock: one "Dock hover: app(name: …)" line per icon, in order, with no repeats while resting on one icon.
+2. A running app shows its pid (a number); an app that isn't running shows `pid: nil`.
+3. Trash, folders and minimized windows show as `other(title: …)`.
+4. Moving the mouse off the Dock prints "Dock hover: nothing".
+5. With the Dock set to auto-hide, it still works once the Dock slides up.
+6. Run `killall Dock`: within ~2 s you see "Disconnected" then "Connected", and hovering works again.
+7. Change the Dock's size or position in System Settings → Desktop & Dock: hovering still logs (within ~2 s).
+8. Rest on a not-running app's icon and click it to launch: a new line shows the same app with a pid.
+9. Nothing else changes: no popups yet, Option+Tab works as before.
+
 ## Technical notes
 
 - Private Apple APIs are needed (desktops/Spaces, turning off Apple's Cmd+Tab, cross-desktop focus). Keep them all in `Private/` so macOS updates break one place.
 - Window pictures: AltTab measured ~650 ms each; on this Mac (macOS 26.6) they took 10–20 ms each (8 windows in 0.16 s). Still: always show saved pictures instantly and refresh in the background; never make the panel wait. Captures run one at a time.
 - Switching to another desktop (found 2026-11-29 on macOS 26.6): `_SLPSSetFrontProcessWithOptions` (mode 0x200) brings the app forward but no longer switches desktops by itself. Raising the window's Accessibility element does, so Peek finds that element with `_AXUIElementCreateWithRemoteToken` and raises it.
 - Use ScreenCaptureKit `captureScreenshot` (macOS 26). Stream-based one-shot calls (`captureSampleBuffer`, `captureImage`) create a capture stream per call, which AltTab tied to a WindowServer memory leak. Peek falls back to `captureImage` only when `captureScreenshot` fails (full-screen window on a desktop that isn't showing).
-- Dock hover: watch the Dock's Accessibility tree; reconnect when the Dock restarts.
+- Dock hover: the Dock marks the icon under the mouse as its list's selected child and posts `AXSelectedChildrenChanged` on that list (checked on macOS 26.6). Each icon's `AXURL` is its app bundle, matched to running apps by bundle URL. Peek checks every 2 s that it is connected to the running Dock and that its list still answers, and reconnects if not. Calls into the Dock time out after 0.25 s. The hover is re-read when any app launches or quits, since the Dock announces nothing then.
 - The window list is read on the main thread each time the switcher opens: measured 5–13 ms (60 ms the first time) on this Mac, so it stays there for now. A frozen app can add up to 0.25 s per read (Accessibility timeout); revisit if opening ever feels slow. Switching (focus) runs on its own background queue (a minimized window's raise can take ~0.4 s); the switcher remembers the window it just switched to for 1 s so a quick flip back isn't confused while macOS catches up.
 - Accessibility only sees windows on the current desktop, so windows on other desktops skip the window-type check. AltTab works around this with the private `_AXUIElementCreateWithRemoteToken`. Decided 2026-11-29: wait; revisit if odd windows show up under All Desktops (step 6 check: none seen yet). Step 5 now uses the same trick, but only when switching to one window (found in ~3 ms).
 - The key above Tab sends key code 50 on ANSI keyboards and 10 on ISO keyboards (e.g. Turkish); Peek accepts both while the switcher is open.
