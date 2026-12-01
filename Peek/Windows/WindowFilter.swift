@@ -17,6 +17,18 @@ struct RawWindow: Equatable {
     var isAccessibilityAvailable: Bool
     /// Nil when Accessibility does not list this window (it can't see windows on other desktops).
     var accessibility: AccessibilityFacts?
+    /// For a window on another desktop: what looking it up directly found, once Peek has checked.
+    var otherDesktopCheck: OtherDesktopCheck = .unchecked
+}
+
+/// What looking up a window on another desktop through Accessibility found. The app's window list only
+/// covers the current desktop, so these windows are looked up one by one, in the background.
+nonisolated enum OtherDesktopCheck: Equatable, Sendable {
+    case unchecked
+    /// Accessibility knows the window: it is judged by its subrole like any other.
+    case found(subrole: String?)
+    /// Accessibility has no window by that number: a helper, like Chrome's hidden address-bar dropdown.
+    case notAWindow
 }
 
 struct AccessibilityFacts: Equatable {
@@ -48,6 +60,16 @@ enum WindowFilter {
             let subrole = facts.subrole ?? "none"
             return windowSubroles.contains(subrole) ? .included : .excluded("Accessibility subrole \(subrole)")
         }
+        switch window.otherDesktopCheck {
+        case .found(let subrole):
+            let subrole = subrole ?? "none"
+            return windowSubroles.contains(subrole)
+                ? .included : .excluded("Accessibility subrole \(subrole) (checked on its desktop)")
+        case .notAWindow:
+            return .excluded("unknown to Accessibility (checked on its desktop)")
+        case .unchecked:
+            break
+        }
         if window.spaceIDs.isEmpty {
             return .excluded(window.isAccessibilityAvailable
                 ? "on no desktop and unknown to Accessibility"
@@ -63,6 +85,13 @@ enum WindowFilter {
 }
 
 enum WindowListBuilder {
+    /// Windows kept only because Accessibility couldn't see them (on another desktop) and that
+    /// haven't been looked up yet. Apps that didn't answer Accessibility are left alone.
+    static func needsOtherDesktopCheck(_ window: RawWindow, currentSpaceIDs: Set<CGSSpaceID>) -> Bool {
+        window.accessibility == nil && window.otherDesktopCheck == .unchecked && window.isAccessibilityAvailable
+            && WindowFilter.verdict(for: window, currentSpaceIDs: currentSpaceIDs) == .included
+    }
+
     /// Keeps macOS's front-to-back order.
     static func build(raw: [RawWindow], desktops: [Desktop]) -> WindowListSnapshot {
         let currentSpaceIDs = Set(desktops.filter(\.isCurrent).map(\.id))

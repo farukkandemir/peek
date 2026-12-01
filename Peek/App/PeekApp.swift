@@ -48,9 +48,31 @@ final class AppServices: NSObject, NSApplicationDelegate {
         self?.switcher.handle(action)
     }
 
+    private var spaceObserver: NSObjectProtocol?
+
     func applicationDidFinishLaunching(_ notification: Notification) {
         _ = switcher
         startWhenTrusted()
+        // Reading the window list starts the background check of windows on other desktops, so do it
+        // after each desktop change (and once Accessibility works, in startWhenTrusted): by the time the
+        // switcher opens, helper windows are known. It waits for the desktop slide to finish, since
+        // reading the list takes 5–13 ms on the main thread.
+        spaceObserver = NSWorkspace.shared.notificationCenter.addObserver(
+            forName: NSWorkspace.activeSpaceDidChangeNotification, object: nil, queue: .main
+        ) { [weak self] _ in
+            MainActor.assumeIsolated { self?.readWindowsSoon() }
+        }
+    }
+
+    private var readWindowsTask: Task<Void, Never>?
+
+    private func readWindowsSoon() {
+        readWindowsTask?.cancel()
+        readWindowsTask = Task { [weak self] in
+            try? await Task.sleep(for: .milliseconds(700))
+            guard !Task.isCancelled else { return }
+            _ = self?.windowSource.snapshot()
+        }
     }
 
     /// The keyboard tap and focus tracking only work once Accessibility is granted, so keep trying until it is.
@@ -61,6 +83,7 @@ final class AppServices: NSObject, NSApplicationDelegate {
             }
             focusTracker.start()
             dockWatcher.start()
+            readWindowsSoon()
         }
     }
 }

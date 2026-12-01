@@ -41,6 +41,16 @@ Each step must run and be tested before moving on.
 
 ## Manual checklists
 
+### Fix — helper windows from other desktops (2026-11-30)
+
+1. Chrome open on Desktop 3 (with the address bar used at least once), Messages too. Go to Desktop 1, wait a second, Option+Tab, press ` for All Desktops: exactly one Chrome tile for each real Chrome window.
+2. On Desktop 3, Option+Tab: still one Chrome and Messages, as before.
+3. A real window on another desktop (e.g. a second Chrome window on Desktop 2) still shows under All Desktops, and switching to it works.
+4. Open a new Chrome window on Desktop 2, go to Desktop 1, Option+Tab: it shows (at once, or at the latest on the next open).
+5. Option+Tab still opens instantly.
+6. A frozen app keeps its windows: with a window of some app on Desktop 2, run `kill -STOP <pid>` on it, go to Desktop 1, Option+Tab → All Desktops: its window still shows. `kill -CONT <pid>` afterwards.
+7. Desktop swipes stay smooth.
+
 ### Step 1 — menu bar app and permissions
 
 Run with Xcode's Run button (Cmd+R) or open `build/DerivedData/Build/Products/Debug/Peek.app`.
@@ -149,5 +159,5 @@ In Terminal, run this and leave it open (it prints what Peek sees):
 - Use ScreenCaptureKit `captureScreenshot` (macOS 26). Stream-based one-shot calls (`captureSampleBuffer`, `captureImage`) create a capture stream per call, which AltTab tied to a WindowServer memory leak. Peek falls back to `captureImage` only when `captureScreenshot` fails (full-screen window on a desktop that isn't showing).
 - Dock hover: the Dock marks the icon under the mouse as its list's selected child and posts `AXSelectedChildrenChanged` on that list (checked on macOS 26.6). Each icon's `AXURL` is its app bundle, matched to running apps by bundle URL. Peek checks every 2 s that it is connected to the running Dock and that its list still answers, and reconnects if not. Calls into the Dock time out after 0.25 s. The hover is re-read when any app launches or quits, since the Dock announces nothing then.
 - The window list is read on the main thread each time the switcher opens: measured 5–13 ms (60 ms the first time) on this Mac, so it stays there for now. A frozen app can add up to 0.25 s per read (Accessibility timeout); revisit if opening ever feels slow. Switching (focus) runs on its own background queue (a minimized window's raise can take ~0.4 s); the switcher remembers the window it just switched to for 1 s so a quick flip back isn't confused while macOS catches up.
-- Accessibility only sees windows on the current desktop, so windows on other desktops skip the window-type check. AltTab works around this with the private `_AXUIElementCreateWithRemoteToken`. Decided 2026-11-29: wait; revisit if odd windows show up under All Desktops (step 6 check: none seen yet). Step 5 now uses the same trick, but only when switching to one window (found in ~3 ms).
+- Accessibility only sees windows on the current desktop, so windows on other desktops skip the window-type check. AltTab works around this with the private `_AXUIElementCreateWithRemoteToken`. Decided 2026-11-29: wait; revisit if odd windows show up under All Desktops. Revisited 2026-11-30: Chrome's hidden 1041×89 helper window (no title; likely the address-bar dropdown) showed as a second Chrome from other desktops. Now each window on another desktop that Accessibility can't see is looked up with that trick, in the background (one at a time, up to 1 s each), and a clear answer is remembered until the window closes: found → judged by its subrole like any window; not found while the app answered every try, and the window has no title → dropped. Anything unclear (app too slow or frozen, subrole unreadable, a titled window not found) is not remembered, so the window stays shown and is tried again on the next read. What Accessibility lists on the current desktop replaces an earlier answer. Checks start once Accessibility works and 0.7 s after each desktop change (after the slide; reading the list costs 5–13 ms on the main thread), so they're usually done before the switcher opens. A real Chrome window took 0.16–0.26 s to find; a helper uses the whole budget.
 - The key above Tab sends key code 50 on ANSI keyboards and 10 on ISO keyboards (e.g. Turkish); Peek accepts both while the switcher is open.

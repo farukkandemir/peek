@@ -6,6 +6,8 @@ protocol WindowSource {
 }
 
 struct SystemWindowSource: WindowSource {
+    var checker = OtherDesktopWindowChecker()
+
     func snapshot() -> WindowListSnapshot {
         let desktops = DesktopParser.desktops(from: SkyLight.managedDisplaySpaces())
         let regularPIDs = Set(
@@ -39,9 +41,17 @@ struct SystemWindowSource: WindowSource {
                 isRegularApp: isRegularApp,
                 isOwnApp: pid == ownPID,
                 isAccessibilityAvailable: answeringPIDs.contains(pid),
-                accessibility: facts[id]
+                accessibility: facts[id],
+                otherDesktopCheck: checker.result(for: id)
             )
         }
+        let currentSpaceIDs = Set(desktops.filter(\.isCurrent).map(\.id))
+        checker.update(
+            alive: Dictionary(raw.map { ($0.id, $0.pid) }, uniquingKeysWith: { first, _ in first }),
+            seen: facts.mapValues(\.subrole),
+            toCheck: raw.filter { WindowListBuilder.needsOtherDesktopCheck($0, currentSpaceIDs: currentSpaceIDs) }
+                .map { .init(pid: $0.pid, id: $0.id, hasTitle: !($0.windowServerTitle ?? "").isEmpty) }
+        )
         return WindowListBuilder.build(raw: raw, desktops: desktops)
     }
 

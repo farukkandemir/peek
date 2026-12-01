@@ -14,12 +14,13 @@ private func raw(
     regular: Bool = true,
     own: Bool = false,
     axAvailable: Bool = true,
-    accessibility: AccessibilityFacts? = AccessibilityFacts(title: "Apple", subrole: "AXStandardWindow", isMinimized: false)
+    accessibility: AccessibilityFacts? = AccessibilityFacts(title: "Apple", subrole: "AXStandardWindow", isMinimized: false),
+    check: OtherDesktopCheck = .unchecked
 ) -> RawWindow {
     RawWindow(
         id: id, pid: 42, appName: app, windowServerTitle: title, layer: layer, alpha: alpha, size: size,
         spaceIDs: spaces, isRegularApp: regular, isOwnApp: own,
-        isAccessibilityAvailable: axAvailable, accessibility: accessibility
+        isAccessibilityAvailable: axAvailable, accessibility: accessibility, otherDesktopCheck: check
     )
 }
 
@@ -33,6 +34,39 @@ struct WindowFilterTests {
 
     @Test func keepsAWindowOnAnotherDesktopThatAccessibilityCannotSee() {
         let window = raw(spaces: [2], accessibility: nil)
+        #expect(WindowFilter.verdict(for: window, currentSpaceIDs: current) == .included)
+    }
+
+    @Test func dropsAHelperOnAnotherDesktopOnceTheCheckFindsNoWindow() {
+        // Chrome's hidden 1041×89 address-bar dropdown, seen from another desktop.
+        let helper = raw(title: "", size: CGSize(width: 1041, height: 89), spaces: [2], accessibility: nil, check: .notAWindow)
+        #expect(WindowFilter.verdict(for: helper, currentSpaceIDs: current)
+            == .excluded("unknown to Accessibility (checked on its desktop)"))
+    }
+
+    @Test func judgesAWindowOnAnotherDesktopByItsCheckedSubrole() {
+        let window = raw(spaces: [2], accessibility: nil, check: .found(subrole: "AXStandardWindow"))
+        #expect(WindowFilter.verdict(for: window, currentSpaceIDs: current) == .included)
+        let odd = raw(spaces: [2], accessibility: nil, check: .found(subrole: "AXUnknown"))
+        #expect(WindowFilter.verdict(for: odd, currentSpaceIDs: current)
+            == .excluded("Accessibility subrole AXUnknown (checked on its desktop)"))
+    }
+
+    @Test func onlyUncheckedWindowsAccessibilityCannotSeeNeedTheCheck() {
+        #expect(WindowListBuilder.needsOtherDesktopCheck(raw(spaces: [2], accessibility: nil), currentSpaceIDs: current))
+        #expect(!WindowListBuilder.needsOtherDesktopCheck(raw(spaces: [2]), currentSpaceIDs: current), "Accessibility sees it")
+        #expect(!WindowListBuilder.needsOtherDesktopCheck(
+            raw(spaces: [2], accessibility: nil, check: .notAWindow), currentSpaceIDs: current), "already checked")
+        #expect(!WindowListBuilder.needsOtherDesktopCheck(
+            raw(spaces: [2], axAvailable: false, accessibility: nil), currentSpaceIDs: current), "app not answering")
+        #expect(!WindowListBuilder.needsOtherDesktopCheck(
+            raw(size: CGSize(width: 1512, height: 33), spaces: [2], accessibility: nil), currentSpaceIDs: current), "already dropped")
+        #expect(!WindowListBuilder.needsOtherDesktopCheck(raw(spaces: [1], accessibility: nil), currentSpaceIDs: current),
+                "on this desktop: already dropped")
+    }
+
+    @Test func whatAccessibilitySeesNowWinsOverAnEarlierCheck() {
+        let window = raw(spaces: [1], check: .notAWindow)
         #expect(WindowFilter.verdict(for: window, currentSpaceIDs: current) == .included)
     }
 
@@ -175,5 +209,104 @@ struct WindowSourceFactoryTests {
         #expect(WindowSourceFactory.make(defaults: defaults) is SystemWindowSource)
         defaults.set(true, forKey: "PeekFakeWindowList")
         #expect(WindowSourceFactory.make(defaults: defaults) is FakeWindowSource)
+    }
+}
+
+@MainActor
+struct OtherDesktopWindowCheckerTests {
+    private typealias Candidate = OtherDesktopWindowChecker.Candidate
+
+    private final class Calls: @unchecked Sendable {
+        private let lock = NSLock()
+        private var ids: [CGWindowID] = []
+        func add(_ id: CGWindowID) { lock.withLock { ids.append(id) } }
+        var all: [CGWindowID] { lock.withLock { ids } }
+    }
+
+    /// 1 is a real window, 2 a helper, 3 belongs to a frozen app, 4's subrole can't be read.
+    private func make(_ calls: Calls) -> OtherDesktopWindowChecker {
+        OtherDesktopWindowChecker { _, id in
+            calls.add(id)
+            switch id {
+            case 1: return .found(subrole: "AXStandardWindow")
+            case 2: return .notFound
+            default: return .unsure
+            }
+        }
+    }
+
+    private func helper(_ id: CGWindowID, pid: pid_t = 42, titled: Bool = false) -> Candidate {
+        Candidate(pid: pid, id: id, hasTitle: titled)
+    }
+
+    @Test func checksEachWindowOnceAndRemembersTheAnswer() async {
+        let calls = Calls()
+        let checker = make(calls)
+        #expect(checker.result(for: 1) == .unchecked)
+        checker.update(alive: [1: 42, 2: 42], toCheck: [helper(1), helper(2)])
+        checker.update(alive: [1: 42, 2: 42], toCheck: [helper(1), helper(2)])
+        await checker.waitUntilIdle()
+        #expect(checker.result(for: 1) == .found(subrole: "AXStandardWindow"))
+        #expect(checker.result(for: 2) == .notAWindow)
+        checker.update(alive: [1: 42, 2: 42], toCheck: [helper(1), helper(2)])
+        await checker.waitUntilIdle()
+        #expect(calls.all == [1, 2])
+    }
+
+    @Test func neverHidesAWindowBecauseItsAppWasTooSlow() async {
+        let calls = Calls()
+        let checker = make(calls)
+        checker.update(alive: [3: 42, 4: 42], toCheck: [helper(3), helper(4)])
+        await checker.waitUntilIdle()
+        #expect(checker.result(for: 3) == .unchecked)
+        #expect(checker.result(for: 4) == .unchecked)
+        checker.update(alive: [3: 42, 4: 42], toCheck: [helper(3), helper(4)])
+        await checker.waitUntilIdle()
+        #expect(calls.all == [3, 4, 3, 4], "tried again on the next read")
+    }
+
+    @Test func aTitledWindowThatWasntFoundStaysShown() async {
+        let checker = make(Calls())
+        checker.update(alive: [2: 42], toCheck: [helper(2, titled: true)])
+        await checker.waitUntilIdle()
+        #expect(checker.result(for: 2) == .unchecked)
+    }
+
+    @Test func whatAccessibilitySeesReplacesAnEarlierAnswer() async {
+        let checker = make(Calls())
+        checker.update(alive: [2: 42], toCheck: [helper(2)])
+        await checker.waitUntilIdle()
+        #expect(checker.result(for: 2) == .notAWindow)
+        checker.update(alive: [2: 42], seen: [2: "AXStandardWindow"], toCheck: [])
+        #expect(checker.result(for: 2) == .found(subrole: "AXStandardWindow"))
+    }
+
+    @Test func forgetsClosedWindowsSoAReusedNumberIsCheckedAgain() async {
+        let calls = Calls()
+        let checker = make(calls)
+        checker.update(alive: [2: 42], toCheck: [helper(2)])
+        await checker.waitUntilIdle()
+        checker.update(alive: [:], toCheck: [])
+        #expect(checker.result(for: 2) == .unchecked)
+        checker.update(alive: [2: 42], toCheck: [helper(2)])
+        await checker.waitUntilIdle()
+        #expect(calls.all == [2, 2])
+    }
+
+    @Test func dropsTheAnswerWhenTheNumberWentToAnotherAppDuringTheCheck() async {
+        let checker = make(Calls())
+        checker.update(alive: [2: 42], toCheck: [helper(2)])
+        checker.update(alive: [2: 77], toCheck: [])  // window 2 closed, and another app's window got its number
+        await checker.waitUntilIdle()
+        #expect(checker.result(for: 2) == .unchecked)
+    }
+
+    @Test func skipsQueuedWindowsThatCloseBeforeTheirTurn() async {
+        let calls = Calls()
+        let checker = make(calls)
+        checker.update(alive: [1: 42, 2: 42], toCheck: [helper(1), helper(2)])
+        checker.update(alive: [1: 42], toCheck: [])
+        await checker.waitUntilIdle()
+        #expect(calls.all == [1])
     }
 }
