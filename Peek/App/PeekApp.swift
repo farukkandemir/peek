@@ -8,7 +8,7 @@ struct PeekApp: App {
     @State private var launchAtLogin = LaunchAtLoginModel(service: LoginItemServiceFactory.make())
 
     var body: some Scene {
-        MenuBarExtra("Peek", systemImage: "rectangle.on.rectangle") {
+        MenuBarExtra("Peek", image: "MenuBarIcon") {
             MenuBarMenu()
         }
 

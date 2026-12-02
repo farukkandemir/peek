@@ -20,6 +20,7 @@ Answers to questions SPEC.md doesn't cover. SPEC.md stays the source for *what* 
 - **Menu bar icon:** Quit Peek and Preferences. (Quit would also turn Apple's Cmd+Tab back on, once step 7 is done.)
 - **Preferences (v1):** Launch at login, and permission status (Accessibility, Screen Recording) with a button to open System Settings. Nothing else.
 - **Launch at login (2026-12-01, step 10c):** a switch at the top of Preferences, off until you turn it on. It uses Apple's login item API (`SMAppService.mainApp`), which adds the copy of Peek that is running (today the Debug build in `build/DerivedData`) to System Settings → General → Login Items. If you turn Peek off there, the switch stays on with a short note and an "Open Login Items" button; if macOS refuses a change, the switch snaps back and shows why. While Preferences is open it re-reads the setting every second, so changes made in System Settings show up.
+- **Icons (2026-12-02):** design "D, Desktop fan": three white windows fanned out on orange. The menu bar icon is the same three windows in one color (macOS tints it for light and dark menu bars). Both are drawn by `Tools/MakeIcons.swift` (run `swift Tools/MakeIcons.swift` from the repo root after changing it) into `Peek/Assets.xcassets`. macOS 26 shows the app icon in its normal shape with its own glass edge, so no Icon Composer file for now.
 
 ## Later (polish, after v1 works)
 
