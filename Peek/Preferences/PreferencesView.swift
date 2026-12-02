@@ -4,9 +4,34 @@ struct PreferencesView: View {
     static let windowID = "preferences"
 
     let model: PermissionsModel
+    let launchAtLogin: LaunchAtLoginModel
 
     var body: some View {
         Form {
+            Section {
+                Toggle("Launch at login", isOn: Binding(
+                    get: { launchAtLogin.isOn },
+                    set: { launchAtLogin.set($0) }
+                ))
+                .accessibilityIdentifier("launchAtLogin")
+                if launchAtLogin.status == .needsApproval {
+                    HStack {
+                        Text("Turned off in System Settings. Allow Peek under Login Items.")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                        Spacer()
+                        Button("Open Login Items") { launchAtLogin.openLoginItemsSettings() }
+                            .accessibilityIdentifier("launchAtLogin.openSettings")
+                    }
+                }
+                if let failure = launchAtLogin.failure {
+                    Text(failure)
+                        .font(.caption)
+                        .foregroundStyle(.orange)
+                        .accessibilityIdentifier("launchAtLogin.failure")
+                }
+            }
+
             Section {
                 ForEach(Permission.allCases) { permission in
                     PermissionRow(
@@ -28,6 +53,13 @@ struct PreferencesView: View {
         .frame(width: 460)
         .fixedSize(horizontal: false, vertical: true)
         .task { await model.watch() }
+        // Login Items can be changed in System Settings while this window is open.
+        .task {
+            while !Task.isCancelled {
+                launchAtLogin.refresh()
+                try? await Task.sleep(for: .seconds(1))
+            }
+        }
     }
 }
 

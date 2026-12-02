@@ -19,6 +19,7 @@ Answers to questions SPEC.md doesn't cover. SPEC.md stays the source for *what* 
 - **Dock previews:** appear after the mouse rests on a Dock icon for 0.3 s. Apps with no open windows show no preview.
 - **Menu bar icon:** Quit Peek and Preferences. (Quit would also turn Apple's Cmd+Tab back on, once step 7 is done.)
 - **Preferences (v1):** Launch at login, and permission status (Accessibility, Screen Recording) with a button to open System Settings. Nothing else.
+- **Launch at login (2026-12-01, step 10c):** a switch at the top of Preferences, off until you turn it on. It uses Apple's login item API (`SMAppService.mainApp`), which adds the copy of Peek that is running (today the Debug build in `build/DerivedData`) to System Settings → General → Login Items. If you turn Peek off there, the switch stays on with a short note and an "Open Login Items" button; if macOS refuses a change, the switch snaps back and shows why. While Preferences is open it re-reads the setting every second, so changes made in System Settings show up.
 
 ## Later (polish, after v1 works)
 
@@ -40,12 +41,21 @@ Each step must run and be tested before moving on.
 7. [—] Move to Cmd+Tab: moved to Later (2026-11-30); the switcher stays on Option+Tab.
 8. [x] Dock hover detection (log only); survives `killall Dock`.
 9. [—] Dock preview popup: moved to v2 (maybe) (2026-11-30); work saved on branch `wip/dock-preview`.
-10. [ ] Polish, split into parts (2026-11-30), each with the full Definition of done:
+10. [x] Polish, split into parts (2026-11-30), each with the full Definition of done:
     - [x] 10a. Resources: CPU, memory, leaks.
     - [x] 10b. Speed and edge cases. (The look is fine as is; no compact-look work unless something comes up.)
-    - [ ] 10c. "Launch at login" preference (last, 2026-11-30).
+    - [x] 10c. "Launch at login" preference (last, 2026-11-30).
 
 ## Manual checklists
+
+### Step 10c — launch at login
+
+1. Menu bar icon → Preferences…: "Launch at login" is off at first.
+2. Turn it on: Peek appears in System Settings → General → Login Items ("Open at Login").
+3. With it on, log out and back in (or restart): Peek starts on its own, with its menu bar icon.
+4. With Preferences open, turn Peek off in Login Items: within about a second, Peek's switch shows the note and "Open Login Items"; the button opens that page.
+5. Turn the switch off: Peek disappears from Login Items.
+6. Leave it the way you want it. (It points at this build; if you later move Peek, e.g. into Applications, turn it off and on again from the new copy.)
 
 ### Step 10a — resources
 

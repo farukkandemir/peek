@@ -5,6 +5,7 @@ import SwiftUI
 struct PeekApp: App {
     @NSApplicationDelegateAdaptor private var services: AppServices
     @State private var permissions = PermissionsModel(service: PermissionServiceFactory.make())
+    @State private var launchAtLogin = LaunchAtLoginModel(service: LoginItemServiceFactory.make())
 
     var body: some Scene {
         MenuBarExtra("Peek", systemImage: "rectangle.on.rectangle") {
@@ -12,7 +13,7 @@ struct PeekApp: App {
         }
 
         Window("Peek Preferences", id: PreferencesView.windowID) {
-            PreferencesView(model: permissions)
+            PreferencesView(model: permissions, launchAtLogin: launchAtLogin)
         }
         .windowResizability(.contentSize)
         .defaultLaunchBehavior(permissions.allGranted ? .suppressed : .presented)

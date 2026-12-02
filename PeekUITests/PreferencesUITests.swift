@@ -5,9 +5,11 @@ final class PreferencesUITests: XCTestCase {
         continueAfterFailure = false
     }
 
-    private func launch(granted: String) -> XCUIApplication {
+    /// Always passes a fake login item, so tests never change the real Login Items.
+    private func launch(granted: String, loginItem: String = "off", loginItemFails: Bool = false) -> XCUIApplication {
         let app = XCUIApplication()
-        app.launchArguments = ["-PeekFakePermissions", granted]
+        app.launchArguments = ["-PeekFakePermissions", granted, "-PeekFakeLoginItem", loginItem]
+        if loginItemFails { app.launchArguments += ["-PeekFakeLoginItemFails", "YES"] }
         app.launch()
         return app
     }
@@ -95,5 +97,52 @@ final class PreferencesUITests: XCTestCase {
         statusItem.menuItems["Quit Peek"].click()
 
         XCTAssertTrue(app.wait(for: .notRunning, timeout: 5))
+    }
+
+    private func launchAtLoginSwitch(_ app: XCUIApplication) -> XCUIElement {
+        app.windows["Peek Preferences"].switches["launchAtLogin"]
+    }
+
+    @MainActor
+    func testLaunchAtLoginStartsOffAndTurnsOnAndOff() {
+        let app = launch(granted: "none")
+        let toggle = launchAtLoginSwitch(app)
+        XCTAssertTrue(toggle.waitForExistence(timeout: 5))
+        XCTAssertEqual(toggle.value as? Int, 0)
+
+        toggle.click()
+        XCTAssertEqual(toggle.value as? Int, 1)
+
+        toggle.click()
+        XCTAssertEqual(toggle.value as? Int, 0)
+        XCTAssertFalse(app.buttons["launchAtLogin.openSettings"].exists)
+    }
+
+    @MainActor
+    func testLaunchAtLoginWaitingForApprovalOffersSystemSettings() {
+        let app = launch(granted: "none", loginItem: "needsApproval")
+        let toggle = launchAtLoginSwitch(app)
+        XCTAssertTrue(toggle.waitForExistence(timeout: 5))
+        XCTAssertEqual(toggle.value as? Int, 1)
+        let openSettings = app.buttons["launchAtLogin.openSettings"]
+        XCTAssertTrue(openSettings.exists)
+        openSettings.click()
+
+        toggle.click()
+        XCTAssertEqual(toggle.value as? Int, 0)
+        XCTAssertFalse(openSettings.exists)
+    }
+
+    @MainActor
+    func testARefusedChangeSnapsBackAndSaysWhy() {
+        let app = launch(granted: "none", loginItemFails: true)
+        let toggle = launchAtLoginSwitch(app)
+        XCTAssertTrue(toggle.waitForExistence(timeout: 5))
+
+        for _ in 0..<2 {
+            toggle.click()
+            XCTAssertTrue(app.staticTexts["launchAtLogin.failure"].waitForExistence(timeout: 2))
+            XCTAssertEqual(toggle.value as? Int, 0)
+        }
     }
 }
