@@ -19,7 +19,7 @@ final class SwitcherPanel: NSPanel {
             backing: .buffered,
             defer: true
         )
-        title = "Peek Switcher"
+        title = "peek Switcher"
         setAccessibilityIdentifier("switcherPanel")
         level = .popUpMenu
         isFloatingPanel = true

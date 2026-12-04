@@ -26,7 +26,7 @@ final class PreferencesUITests: XCTestCase {
     func testPreferencesOpenAtLaunchWhenPermissionsAreMissing() {
         let app = launch(granted: "none")
 
-        XCTAssertTrue(app.windows["Peek Preferences"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.windows["peek Preferences"].waitForExistence(timeout: 5))
         XCTAssertEqual(status(app, "accessibility").value as? String, "Not granted")
         XCTAssertEqual(status(app, "screenRecording").value as? String, "Not granted")
         XCTAssertTrue(grantButton(app, "accessibility").exists)
@@ -37,7 +37,7 @@ final class PreferencesUITests: XCTestCase {
     func testEachPermissionShowsItsOwnStatus() {
         let app = launch(granted: "accessibility")
 
-        XCTAssertTrue(app.windows["Peek Preferences"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.windows["peek Preferences"].waitForExistence(timeout: 5))
         XCTAssertEqual(status(app, "accessibility").value as? String, "Granted")
         XCTAssertFalse(grantButton(app, "accessibility").exists)
         XCTAssertEqual(status(app, "screenRecording").value as? String, "Not granted")
@@ -59,14 +59,14 @@ final class PreferencesUITests: XCTestCase {
     @MainActor
     func testNoWindowAtLaunchWhenAllGrantedAndMenuOpensPreferences() {
         let app = launch(granted: "accessibility,screenRecording")
-        XCTAssertFalse(app.windows["Peek Preferences"].waitForExistence(timeout: 2))
+        XCTAssertFalse(app.windows["peek Preferences"].waitForExistence(timeout: 2))
 
         let statusItem = app.statusItems.firstMatch
         XCTAssertTrue(statusItem.waitForExistence(timeout: 5))
         statusItem.click()
         statusItem.menuItems["Preferences…"].click()
 
-        XCTAssertTrue(app.windows["Peek Preferences"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.windows["peek Preferences"].waitForExistence(timeout: 5))
         XCTAssertEqual(status(app, "accessibility").value as? String, "Granted")
         XCTAssertEqual(status(app, "screenRecording").value as? String, "Granted")
     }
@@ -82,8 +82,8 @@ final class PreferencesUITests: XCTestCase {
             statusItem.menuItems["Preferences…"].click()
         }
 
-        XCTAssertTrue(app.windows["Peek Preferences"].waitForExistence(timeout: 5))
-        XCTAssertEqual(app.windows.matching(identifier: "Peek Preferences").count, 1)
+        XCTAssertTrue(app.windows["peek Preferences"].waitForExistence(timeout: 5))
+        XCTAssertEqual(app.windows.matching(identifier: "peek Preferences").count, 1)
         XCTAssertEqual(app.state, .runningForeground)
     }
 
@@ -94,13 +94,13 @@ final class PreferencesUITests: XCTestCase {
         XCTAssertTrue(statusItem.waitForExistence(timeout: 5))
 
         statusItem.click()
-        statusItem.menuItems["Quit Peek"].click()
+        statusItem.menuItems["Quit peek"].click()
 
         XCTAssertTrue(app.wait(for: .notRunning, timeout: 5))
     }
 
     private func launchAtLoginSwitch(_ app: XCUIApplication) -> XCUIElement {
-        app.windows["Peek Preferences"].switches["launchAtLogin"]
+        app.windows["peek Preferences"].switches["launchAtLogin"]
     }
 
     @MainActor

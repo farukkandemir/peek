@@ -5,9 +5,11 @@
 xcuserdata/
 DerivedData/
 build/
+build.noindex/
 *.xcuserstate
 *.xcscmblueprint
 
 # Swift Package Manager
 .build/
+build.noindex/
 .swiftpm/

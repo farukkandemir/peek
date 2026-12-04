@@ -8,11 +8,11 @@ struct PeekApp: App {
     @State private var launchAtLogin = LaunchAtLoginModel(service: LoginItemServiceFactory.make())
 
     var body: some Scene {
-        MenuBarExtra("Peek", image: "MenuBarIcon") {
+        MenuBarExtra("peek", image: "MenuBarIcon") {
             MenuBarMenu()
         }
 
-        Window("Peek Preferences", id: PreferencesView.windowID) {
+        Window("peek Preferences", id: PreferencesView.windowID) {
             PreferencesView(model: permissions, launchAtLogin: launchAtLogin)
         }
         .windowResizability(.contentSize)
@@ -101,7 +101,7 @@ private struct MenuBarMenu: View {
 
         Divider()
 
-        Button("Quit Peek") {
+        Button("Quit peek") {
             NSApp.terminate(nil)
         }
         .keyboardShortcut("q")

@@ -15,8 +15,8 @@ enum Permission: String, CaseIterable, Identifiable {
 
     var reason: String {
         switch self {
-        case .accessibility: "Lets Peek see your windows and switch between them."
-        case .screenRecording: "Lets Peek show window thumbnails and titles."
+        case .accessibility: "Lets peek see your windows and switch between them."
+        case .screenRecording: "Lets peek show window thumbnails and titles."
         }
     }
 

@@ -19,8 +19,9 @@ Answers to questions SPEC.md doesn't cover. SPEC.md stays the source for *what* 
 - **Dock previews:** appear after the mouse rests on a Dock icon for 0.3 s. Apps with no open windows show no preview.
 - **Menu bar icon:** Quit Peek and Preferences. (Quit would also turn Apple's Cmd+Tab back on, once step 7 is done.)
 - **Preferences (v1):** Launch at login, and permission status (Accessibility, Screen Recording) with a button to open System Settings. Nothing else.
-- **Launch at login (2026-12-01, step 10c):** a switch at the top of Preferences, off until you turn it on. It uses Apple's login item API (`SMAppService.mainApp`), which adds the copy of Peek that is running (today the Debug build in `build/DerivedData`) to System Settings → General → Login Items. If you turn Peek off there, the switch stays on with a short note and an "Open Login Items" button; if macOS refuses a change, the switch snaps back and shows why. While Preferences is open it re-reads the setting every second, so changes made in System Settings show up.
+- **Launch at login (2026-12-01, step 10c):** a switch at the top of Preferences, off until you turn it on. It uses Apple's login item API (`SMAppService.mainApp`), which adds the copy of Peek that is running (the installed copy in `/Applications/peek.app`) to System Settings → General → Login Items. If you turn Peek off there, the switch stays on with a short note and an "Open Login Items" button; if macOS refuses a change, the switch snaps back and shows why. While Preferences is open it re-reads the setting every second, so changes made in System Settings show up.
 - **Icons (2026-12-02):** design "D, Desktop fan": three white windows fanned out on orange. The menu bar icon is the same three windows in one color (macOS tints it for light and dark menu bars). Both are drawn by `Tools/MakeIcons.swift` (run `swift Tools/MakeIcons.swift` from the repo root after changing it) into `Peek/Assets.xcassets`. macOS 26 shows the app icon in its normal shape with its own glass edge, so no Icon Composer file for now.
+- **Name and install (2026-12-03):** the app is called **peek** (lower case): file `peek.app`, menu bar, Preferences and Login Items. The bundle ID stays `com.farukkandemir.Peek` (so permissions and settings carry over), and the Xcode target, scheme and code module keep the name Peek. The everyday copy is a Release build in `/Applications/peek.app`; update it with `xcodebuild build -project Peek.xcodeproj -scheme Peek -configuration Release -derivedDataPath build.noindex/ReleaseData`, quit peek, then `ditto build.noindex/ReleaseData/Build/Products/Release/peek.app /Applications/peek.app`. Builds live in `build.noindex/` (the `.noindex` ending keeps Spotlight from listing the build copies as apps). Tests use the Debug build in `build.noindex/DerivedData` and quit the running peek, so reopen it from Applications after running tests.
 
 ## Later (polish, after v1 works)
 
@@ -60,8 +61,8 @@ Each step must run and be tested before moving on.
 
 ### Step 10a — resources
 
-1. Use Peek normally for a while (Option+Tab many times, switch desktops). Then in Terminal: `footprint $(pgrep -x Peek) | head -3` stays roughly the same (tens of MB), not climbing.
-2. `top -l 2 -s 5 -pid $(pgrep -x Peek) -stats cpu,mem` while idle: CPU 0.0.
+1. Use Peek normally for a while (Option+Tab many times, switch desktops). Then in Terminal: `footprint $(pgrep -x peek) | head -3` stays roughly the same (tens of MB), not climbing.
+2. `top -l 2 -s 5 -pid $(pgrep -x peek) -stats cpu,mem` while idle: CPU 0.0.
 3. Two Option+Tabs within a few seconds: pictures are still right (the second reuses the first's).
 4. Change a window's content, wait 5 s, Option+Tab: its picture updates.
 5. Hold Option+Tab and flip This Desktop / All Desktops with ` many times: the panel changes size centered, with no flash of a bigger or off-center panel.
@@ -91,7 +92,7 @@ Each step must run and be tested before moving on.
 
 ### Step 1 — menu bar app and permissions
 
-Run with Xcode's Run button (Cmd+R) or open `build/DerivedData/Build/Products/Debug/Peek.app`.
+Run with Xcode's Run button (Cmd+R) or open `build.noindex/DerivedData/Build/Products/Debug/peek.app`.
 
 1. Peek has no Dock icon; a Peek icon (two overlapping rectangles) appears in the menu bar.
 2. With permissions missing, the Peek Preferences window opens by itself and shows both rows as "Not granted".

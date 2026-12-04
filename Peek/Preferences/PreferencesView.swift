@@ -16,7 +16,7 @@ struct PreferencesView: View {
                 .accessibilityIdentifier("launchAtLogin")
                 if launchAtLogin.status == .needsApproval {
                     HStack {
-                        Text("Turned off in System Settings. Allow Peek under Login Items.")
+                        Text("Turned off in System Settings. Allow peek under Login Items.")
                             .font(.caption)
                             .foregroundStyle(.secondary)
                         Spacer()
@@ -44,7 +44,7 @@ struct PreferencesView: View {
                 Text("Permissions")
             } footer: {
                 if !model.allGranted {
-                    Text("Peek needs both permissions to work. After you allow Screen Recording, macOS may ask to quit and reopen Peek.")
+                    Text("peek needs both permissions to work. After you allow Screen Recording, macOS may ask to quit and reopen peek.")
                         .foregroundStyle(.secondary)
                 }
             }
