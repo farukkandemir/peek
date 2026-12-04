@@ -168,4 +168,11 @@ enum AppIcons {
     static func forget(_ pid: pid_t) {
         cache[pid] = nil
     }
+
+    #if DEBUG
+    /// Sets the icon for a made-up process (README screenshot).
+    static func use(_ icon: NSImage, for pid: pid_t) {
+        cache[pid] = icon
+    }
+    #endif
 }

@@ -48,6 +48,12 @@ final class AppServices: NSObject, NSApplicationDelegate {
     private var spaceObserver: NSObjectProtocol?
 
     func applicationDidFinishLaunching(_ notification: Notification) {
+        #if DEBUG
+        if Showcase.isOn() {
+            Showcase.registerIcons()
+            Showcase.showWallpaper()
+        }
+        #endif
         _ = switcher
         startWhenTrusted()
         // Reading the window list starts the background check of windows on other desktops, so do it

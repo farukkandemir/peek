@@ -15,6 +15,10 @@
   <img src="https://img.shields.io/badge/SwiftUI-AppKit-0A84FF" alt="SwiftUI + AppKit">
 </p>
 
+<p align="center">
+  <img src="docs/switcher.png" alt="peek's switcher showing six windows as thumbnails">
+</p>
+
 ---
 
 The built-in Cmd+Tab switches between apps. If you have three Chrome windows and two Finder windows, getting to the right one means Cmd+Tab, then Cmd+`, then guessing. peek shows every window as its own tile, with a live picture and its title, so you can see where you're going.
@@ -84,6 +88,7 @@ UI tests drive real key presses, so leave the keyboard alone while they run. The
 - `SPEC.md`: what peek should do
 - `DECISIONS.md`: the decisions behind it, the build plan and manual test checklists
 - `Tools/MakeIcons.swift`: draws the app and menu bar icons (`swift Tools/MakeIcons.swift`)
+- `docs/switcher.png`: retaken by a UI test that opens the real switcher over made-up windows (see `PeekUITests/ShowcaseScreenshot.swift`)
 
 ## Roadmap
 

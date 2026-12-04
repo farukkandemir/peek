@@ -148,6 +148,9 @@ struct FakeWindowSource: WindowSource {
 enum WindowSourceFactory {
     static func make(defaults: UserDefaults = .standard) -> WindowSource {
         #if DEBUG
+        if Showcase.isOn(defaults) {
+            return ShowcaseWindowSource()
+        }
         if defaults.bool(forKey: "PeekFakeWindowList") {
             return FakeWindowSource(extraWindows: defaults.integer(forKey: "PeekFakeExtraWindows"))
         }

@@ -79,6 +79,9 @@ final class ThumbnailStore {
 enum ThumbnailCapturerFactory {
     static func make(defaults: UserDefaults = .standard) -> ThumbnailCapturer {
         #if DEBUG
+        if Showcase.isOn(defaults) {
+            return ShowcaseThumbnailCapturer(images: Showcase.pictures())
+        }
         if defaults.bool(forKey: "PeekFakeWindowList") {
             return FakeThumbnailCapturer(skipped: [103])
         }
